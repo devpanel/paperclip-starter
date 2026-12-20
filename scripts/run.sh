@@ -14,5 +14,7 @@ while true; do
   if [ $((SECONDS - began)) -lt 300 ]; then stops=$((stops + 1)); else stops=1; fi
   echo "$stops" > /tmp/paperclip-stops
   echo "[starter] $(date -u +%FT%TZ) stopped with code $code, again in 10 s"
+  # A part of it that is still running would keep the port, and Paperclip would move to one nobody looks at.
+  pkill -f node_modules/.bin/paperclipai
   sleep 10
 done

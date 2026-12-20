@@ -1,6 +1,8 @@
 # Sourced by the other scripts. DevPanel gives PG*, PORT and DP_HOSTNAME.
 # scripts/front.js answers on the app's own port and passes visitors on to Paperclip on the next one.
-export PAPERCLIP_PORT=$((PORT + 1))
+export PAPERCLIP_PORT=$((${PORT:-3000} + 1))
+# front.js is the one proxy before Paperclip: without this all visitors count as one for its limits on attempts.
+export TRUST_PROXY=1
 # Only $APP_ROOT is kept when the app is paused, so Paperclip's home is in it.
 export PAPERCLIP_HOME="$APP_ROOT/.paperclip"
 export PAPERCLIP_PUBLIC_URL="${PAPERCLIP_PUBLIC_URL:-https://$DP_HOSTNAME}"

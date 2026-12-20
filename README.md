@@ -1,6 +1,6 @@
 # Paperclip starter for DevPanel
 
-Runs [Paperclip](https://github.com/paperclipai/paperclip) as a DevPanel Node.js app. From creating the app to being its owner takes about 10 to 20 minutes, most of it waiting.
+Runs [Paperclip](https://github.com/paperclipai/paperclip) as a DevPanel Node.js app. From creating the app to being its owner takes about 5 to 15 minutes, most of it waiting.
 
 ## Set it up
 
@@ -13,10 +13,10 @@ Runs [Paperclip](https://github.com/paperclipai/paperclip) as a DevPanel Node.js
    | Size | 1 CPU and 2 GB of memory. It also runs on 0.5 CPU, but starts about half as fast |
    | Disk | 10 GB |
    | Use multiple databases (MySQL & Postgres) | on |
-   | Enable Code Server | on, with its password on |
+   | Enable Code Server | on |
 
-3. **Open the app's address.** It says "Paperclip is being installed" and moves on to Paperclip by itself. If it says "Paperclip needs a database", turn on "Use multiple databases" and press "Apply Configuration".
-4. **Become the owner.** When Paperclip shows up, open the app's code editor from DevPanel, open the file `owner-link.txt` and open the link in it in your browser. Register, and you are the owner.
+3. **Open the app's address.** It says "Paperclip is being installed" and moves on to Paperclip by itself. If it says "Paperclip needs a database", "Use multiple databases" was off. That cannot be changed later: delete the application and create it again.
+4. **Become the owner.** When Paperclip is ready, the app's address shows these same steps. Go to the app's overview page in DevPanel. Under Code Editor, copy the password and open the editor with it. There, open the file `owner-link.txt` and open the link in it in your browser. Register, and you are the owner.
 
 The link works once, for 72 hours. Whoever opens it first becomes the owner, so treat it like a password. Without the link, a visitor can register but cannot become the owner or create a company.
 
@@ -24,9 +24,9 @@ The link works once, for 72 hours. Whoever opens it first becomes the owner, so 
 
 | What you see | What to do |
 |---|---|
-| "Paperclip is being installed" for more than 30 minutes | Read the end of `.logs/paperclip.log` in the editor |
+| "Paperclip is being installed" for more than 20 minutes | Read the end of `.logs/paperclip.log` in the editor |
 | "Paperclip cannot start" | Read the end of `.logs/paperclip.log` in the editor. It is tried again every few seconds |
-| There is no `owner-link.txt` | Wait a minute after Paperclip shows up. If Paperclip already has an owner, none is made. If the editor has no password, none is made either: turn the password on and restart the app |
+| There is no `owner-link.txt` | Wait a minute after Paperclip shows up. If Paperclip already has an owner, none is made. If the editor opens without a password, none is made either, because anyone could read it |
 | The owner link has expired | In the editor's terminal run `bash scripts/owner-link.sh`. It makes a new link and the old one stops working |
 
 ## Pausing and updating

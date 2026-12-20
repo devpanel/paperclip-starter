@@ -7,7 +7,7 @@ until curl -sf "http://127.0.0.1:$PAPERCLIP_PORT/api/health" > /tmp/paperclip-he
 rm -f owner-link.txt
 grep -q bootstrap_pending /tmp/paperclip-health || exit 0
 if [ "$CODES_ENABLE" = yes ] && [ "$CODES_AUTH" != yes ]; then
-  echo "[starter] no owner link made: the editor has no password, so anyone could read it. Turn the editor's password on."
+  echo "[starter] no owner link made: the editor has no password, so anyone could read it. "
   exit 0
 fi
 for _ in 1 2 3 4 5; do
