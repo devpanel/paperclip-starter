@@ -10,7 +10,7 @@ Runs [Paperclip](https://github.com/paperclipai/paperclip) as a DevPanel Node.js
    | Setting | Value |
    |---|---|
    | Container image | `devpanel/nodejs:24-base` or newer. Paperclip needs Node 24.11 or later |
-   | Size | at least 0.5 CPU and 2 GB of memory |
+   | Size | 1 CPU and 2 GB of memory. It also runs on 0.5 CPU, but starts about half as fast |
    | Disk | 10 GB |
    | Use multiple databases (MySQL & Postgres) | on |
    | Enable Code Server | on, with its password on |
@@ -25,6 +25,7 @@ The link works once, for 72 hours. Whoever opens it first becomes the owner, so 
 | What you see | What to do |
 |---|---|
 | "Paperclip is being installed" for more than 30 minutes | Read the end of `.logs/paperclip.log` in the editor |
+| "Paperclip cannot start" | Read the end of `.logs/paperclip.log` in the editor. It is tried again every few seconds |
 | There is no `owner-link.txt` | Wait a minute after Paperclip shows up. If Paperclip already has an owner, none is made. If the editor has no password, none is made either: turn the password on and restart the app |
 | The owner link has expired | In the editor's terminal run `bash scripts/owner-link.sh`. It makes a new link and the old one stops working |
 
@@ -35,4 +36,7 @@ The link works once, for 72 hours. Whoever opens it first becomes the owner, so 
 
 ## How it starts
 
-DevPanel runs `.devpanel/custom_package_installer.sh` each time the container starts. That starts `scripts/run.sh` in the background, which keeps Paperclip running and starts it again if it stops.
+DevPanel runs `.devpanel/custom_package_installer.sh` each time the container starts. That starts `scripts/run.sh` in the background, which keeps two things running:
+
+- `scripts/front.js` answers on the app's address. It passes visitors on to Paperclip, or shows a page that says what is going on while Paperclip is not up.
+- `scripts/start.sh` installs Paperclip when needed and runs it on the next port. It connects to PostgreSQL with encryption, which DevPanel's database servers require; set `PGSSLMODE=disable` for a server without it.

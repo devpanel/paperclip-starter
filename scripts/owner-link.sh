@@ -3,7 +3,7 @@
 cd "$APP_ROOT" || exit 1
 . scripts/env.sh
 umask 077
-until curl -sf "http://127.0.0.1:$PORT/api/health" > /tmp/paperclip-health; do sleep 3; done
+until curl -sf "http://127.0.0.1:$PAPERCLIP_PORT/api/health" > /tmp/paperclip-health; do sleep 3; done
 rm -f owner-link.txt
 grep -q bootstrap_pending /tmp/paperclip-health || exit 0
 if [ "$CODES_ENABLE" = yes ] && [ "$CODES_AUTH" != yes ]; then
