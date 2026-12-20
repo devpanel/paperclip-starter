@@ -37,6 +37,7 @@ A program that creates the app can hand over the owner link itself, so that nobo
 
 - Pausing keeps everything. Accounts and companies are in PostgreSQL; settings, files and the sign-in secret are in `.paperclip/`, which git ignores. After resuming, Paperclip takes one to two minutes to start.
 - To update Paperclip, change its version in `package.json` and restart the app. It installs again, once.
+- `overrides` in `package.json` gives Paperclip's agents Claude Code 2.1.328. From npm, Paperclip 2026.1214.0 comes with 2.1.257, which refuses Claude Opus 5.5 and other newer models. 2.1.328 is the version Paperclip's own build uses. When you update Paperclip, try it without this line first.
 
 ## How it starts
 
