@@ -1,0 +1,6 @@
+node_modules/
+.installed
+.logs/
+.paperclip/
+.vscode/
+owner-link.txt
