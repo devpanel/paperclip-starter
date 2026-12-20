@@ -6,6 +6,10 @@ umask 077
 until curl -sf "http://127.0.0.1:$PAPERCLIP_PORT/api/health" > /tmp/paperclip-health; do sleep 3; done
 rm -f owner-link.txt
 grep -q bootstrap_pending /tmp/paperclip-health || exit 0
+if [ -n "$PAPERCLIP_OWNER_TOKEN_SHA256" ]; then
+  for _ in 1 2 3 4 5; do node scripts/owner-invite.js && exit 0; sleep 10; done
+  exit 1
+fi
 if [ "$CODES_ENABLE" = yes ] && [ "$CODES_AUTH" != yes ]; then
   echo "[starter] no owner link made: the editor has no password, so anyone could read it. "
   exit 0

@@ -23,7 +23,7 @@ function notice() {
 
 // Paperclip's own page for this shows a command to run on the server, which its first user cannot do.
 const editor = `https://cs-${String(process.env.DP_HOSTNAME).replace(/[^\w.:-]/g, '')}`;
-const ownerNotice = ['One last step: make this Paperclip yours', `Paperclip is ready and has no owner yet.</p><ol>
+const ownerNotice = process.env.PAPERCLIP_OWNER_TOKEN_SHA256 ? ['This Paperclip is waiting for its owner', 'If you started it, go back to the page where you did and press "Open your app" there. That makes you its owner.'] : ['One last step: make this Paperclip yours', `Paperclip is ready and has no owner yet.</p><ol>
 <li>In DevPanel, open this app's overview page. Under Code Editor, copy the password.</li>
 <li><a href="${editor}" target="_blank" rel="noreferrer">Open the code editor</a> and sign in with that password.</li>
 <li>Open the file <b>owner-link.txt</b> there, and open the link in it in your browser. It works once, so do not share it.</li>
