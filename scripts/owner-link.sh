@@ -17,7 +17,8 @@ if [ -n "$PAPERCLIP_OWNER_TOKEN_SHA256" ]; then
     node scripts/owner-invite.js && { echo "$stored" > .owner-invite; exit 0; }
     sleep "${OWNER_RETRY:-10}"
   done
-  echo failed > .owner-invite
+  # The file is still there only when this token's invitation was stored before: it did not stop working.
+  if [ -e .owner-invite ]; then echo "[starter] the owner invitation stored earlier is kept"; else echo failed > .owner-invite; fi
   exit 1
 fi
 if [ "$CODES_ENABLE" = yes ] && [ "$CODES_AUTH" != yes ]; then
