@@ -25,7 +25,7 @@ The link works once, for 72 hours. Whoever opens it first becomes the owner, so 
 | What you see | What to do |
 |---|---|
 | "Paperclip is being installed" for more than 20 minutes | Read the end of `.logs/paperclip.log` in the editor |
-| "Paperclip cannot start" | Read the end of `.logs/paperclip.log` in the editor. It is tried again every few seconds |
+| "Paperclip cannot start" | Read the end of `.logs/paperclip.log` in the editor. It is tried again after a wait that grows from 10 s to 5 minutes; restart the app to try at once |
 | There is no `owner-link.txt` | Wait a minute after Paperclip shows up. If Paperclip already has an owner, none is made. If the editor opens without a password, none is made either, because anyone could read it |
 | The owner link has expired | In the editor's terminal run `bash scripts/owner-link.sh`. It makes a new link and the old one stops working |
 

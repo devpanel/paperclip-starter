@@ -10,8 +10,15 @@ export PAPERCLIP_AUTH_BASE_URL_MODE=explicit PAPERCLIP_NO_BROWSER=true
 # "public": nobody can claim the owner role from the browser, only with the one-time link.
 export PAPERCLIP_DEPLOYMENT_MODE=authenticated PAPERCLIP_DEPLOYMENT_EXPOSURE=public
 # DevPanel's database servers refuse a connection that is not encrypted. Set PGSSLMODE=disable for one without it.
-# Some DevPanel clusters set PGPORT empty and put the port in DB_PORT only (seen 2026-12-22): psql and Paperclip then try 5432.
-if [ -z "$PGPORT" ] && [ -n "$DB_PORT" ]; then export PGPORT=$DB_PORT; fi
+# Some DevPanel clusters leave PGPORT empty (seen 2026-12-22 on OVH: PostgreSQL listened on 11661, 5432 was closed).
+# DB_PORT belongs to the other (MySQL) server, so it is only tried, on the PostgreSQL host, after 5432.
+if [ -n "$PGHOST" ] && [ -z "$PGPORT" ]; then
+  PGPORT=5432
+  for p in 5432 $DB_PORT; do
+    if timeout 3 bash -c "</dev/tcp/$PGHOST/$p" 2>/dev/null; then PGPORT=$p; break; fi
+  done
+  export PGPORT
+fi
 if [ -n "$PGHOST" ]; then
   DATABASE_URL="$(node -p 'const e=process.env,q=encodeURIComponent;`postgres://${q(e.PGUSER)}:${q(e.PGPASSWORD)}@${e.PGHOST}:${e.PGPORT||5432}/${e.PGDATABASE}?sslmode=${e.PGSSLMODE||"require"}`')"
   export DATABASE_URL

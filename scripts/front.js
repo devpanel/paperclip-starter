@@ -13,7 +13,7 @@ function notice() {
     return ['Paperclip needs a database', 'It was created without one, and that cannot be changed later. In DevPanel, delete this application and create it again with "Use multiple databases" turned on.'];
   }
   if (Number(fs.existsSync('/tmp/paperclip-stops') && fs.readFileSync('/tmp/paperclip-stops', 'utf8')) >= 3) {
-    return ['Paperclip cannot start', 'It is tried again every few seconds. Your data is safe. To see the reason, open the app\'s code editor in DevPanel and read the end of .logs/paperclip.log.'];
+    return ['Paperclip cannot start', 'It is tried again after a wait that grows from 10 seconds to 5 minutes; restart the app in DevPanel to try at once. Your data is safe. To see the reason, open the app\'s code editor in DevPanel and read the end of .logs/paperclip.log.'];
   }
   if (!fs.existsSync('.installed')) {
     return ['Paperclip is being installed', 'This happens once and usually takes 3 to 10 minutes. You can leave this page open: it opens Paperclip when it is ready.'];
