@@ -43,6 +43,55 @@ function whenOwnerMissing(yes, no) {
   }).on('timeout', function stop() { this.destroy(); }).on('error', no);
 }
 
+// For a program that waits to hand over the owner link. owner-link.sh writes "stored <for which token>" or "failed" to
+// the file: after a restart with another token, what was stored before is not the invitation now waited for.
+// bootstrapInviteActive is Paperclip's word on whether any owner invitation is open. False: ours expired. True alone
+// is not enough, because Paperclip's own setup can make one too, and nobody was given that link.
+const stored = `stored ${process.env.PAPERCLIP_OWNER_TOKEN_SHA256 || 'own link'}`;
+function ownerInvite(health) {
+  if (health.bootstrapStatus === 'ready') return 'owned';
+  let state = '';
+  try { state = fs.readFileSync('.owner-invite', 'utf8').trim(); } catch { /* nothing written yet */ }
+  if (state === stored && health.bootstrapInviteActive !== false) return 'stored';
+  return state === 'failed' ? 'failed' : 'pending';
+}
+
+// A Paperclip that hangs must not hang whoever asks. 20 s is chosen, not measured: long, because Paperclip's own pages
+// ask this too and a busy small app may answer late. HEALTH_LIMIT only exists so tests can use a small number.
+const healthLimit = /^[1-9]\d{0,5}$/.test(process.env.HEALTH_LIMIT) ? Number(process.env.HEALTH_LIMIT) : 20000;
+
+// Paperclip's health answer with ownerInvite added. Anything but a 200 with a JSON object goes on as it came.
+function health(req, res) {
+  // The body is changed here, so it has to come whole and not compressed, never as "304, you have it already".
+  const headers = { ...req.headers, 'accept-encoding': 'identity' };
+  delete headers['if-none-match'];
+  delete headers['if-modified-since'];
+  // A limit reached halfway fails both the request and the answer: the notice is sent once.
+  const fail = () => { if (!res.headersSent) sendNotice(res); };
+  const up = http.get({ ...target, path: req.url, headers, signal: AbortSignal.timeout(healthLimit) }, (answer) => {
+    const parts = [];
+    answer.on('data', (part) => parts.push(part));
+    answer.on('error', fail);
+    answer.on('end', () => {
+      let body = Buffer.concat(parts);
+      let head = answer.rawHeaders;
+      let json;
+      try { json = JSON.parse(body); } catch { /* not JSON */ }
+      if (answer.statusCode === 200 && json && typeof json === 'object' && !Array.isArray(json)) {
+        body = Buffer.from(JSON.stringify({ ...json, ownerInvite: ownerInvite(json) }));
+        // rawHeaders is name, value, name, value: drop the pairs that described the old body.
+        const old = /^(content-length|content-encoding|transfer-encoding|etag|last-modified)$/i;
+        head = head.filter((_, i) => !old.test(head[i - (i % 2)]));
+        head.push('Content-Length', String(body.length));
+      }
+      res.writeHead(answer.statusCode, answer.statusMessage, head);
+      res.end(body);
+    });
+  });
+  up.on('error', fail);
+  res.on('close', () => up.destroy());
+}
+
 // 503 tells monitors that the app is not up yet.
 function sendNotice(res, [title, text] = notice(), status = 503) {
   res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '5', 'Cache-Control': 'no-store' });
@@ -65,6 +114,8 @@ function pass(req, res) {
 }
 
 const server = http.createServer((req, res) => {
+  // Paperclip takes this path in any case and with a slash at its end.
+  if (req.method === 'GET' && /^\/api\/health\/?(\?|$)/i.test(req.url)) return health(req, res);
   const opensHome = req.method === 'GET' && /^\/(\?|$)/.test(req.url) && /text\/html/.test(req.headers.accept);
   if (!opensHome) return pass(req, res);
   return whenOwnerMissing(() => sendNotice(res, ownerNotice, 200), () => pass(req, res));

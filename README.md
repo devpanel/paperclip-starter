@@ -33,6 +33,17 @@ The link works once, for 72 hours. Whoever opens it first becomes the owner, so 
 
 A program that creates the app can hand over the owner link itself, so that nobody needs the editor. It makes a random token, gives the app the variable `PAPERCLIP_OWNER_TOKEN_SHA256` with the token's SHA-256 in lower-case hex, and keeps the token. The owner link is `https://<the app's address>/invite/<token>`. It works once, for 30 days, and no `owner-link.txt` is made.
 
+To know when to open it, ask `https://<the app's address>/api/health` and read `ownerInvite` in the JSON answer:
+
+| `ownerInvite` | Meaning |
+|---|---|
+| `pending` | The invitation is not stored yet, or it has expired. For an expired one, give the app a new token and restart it |
+| `stored` | The owner link works |
+| `failed` | The invitation could not be stored. It is tried again when the app restarts; the reason is in `.logs/paperclip.log` |
+| `owned` | An owner has registered |
+
+While Paperclip is being installed or started, the answer is a page with status 503, not JSON: ask again later.
+
 ## Pausing and updating
 
 - Pausing keeps everything. Accounts and companies are in PostgreSQL; settings, files and the sign-in secret are in `.paperclip/`, which git ignores. After resuming, Paperclip takes one to two minutes to start.
