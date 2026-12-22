@@ -4,3 +4,4 @@ node_modules/
 .paperclip/
 .vscode/
 owner-link.txt
+.owner-invite
