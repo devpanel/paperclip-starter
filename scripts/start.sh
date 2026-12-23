@@ -8,6 +8,8 @@ if [ -z "$DATABASE_URL" ]; then
 fi
 umask 077
 mkdir -p "$PAPERCLIP_HOME"
+# Paperclip installs plugins in ~/.paperclip whatever PAPERCLIP_HOME says (seen in 2026.1214.0), and ~ is not kept.
+[ -e "$HOME/.paperclip" ] || ln -s "$PAPERCLIP_HOME" "$HOME/.paperclip"
 secret="$PAPERCLIP_HOME/auth.secret"
 [ -s "$secret" ] || { openssl rand -hex 32 > "$secret.new" && mv "$secret.new" "$secret"; }
 BETTER_AUTH_SECRET="$(cat "$secret")"; export BETTER_AUTH_SECRET
