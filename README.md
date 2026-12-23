@@ -27,6 +27,7 @@ The link works once, for 72 hours. Whoever opens it first becomes the owner, so 
 | "Paperclip is being installed" for more than 20 minutes | Read the end of `.logs/paperclip.log` in the editor |
 | "Paperclip cannot start" | Read the end of `.logs/paperclip.log` in the editor. It is tried again after a wait that grows from 10 s to 5 minutes; restart the app to try at once |
 | There is no `owner-link.txt` | Wait a minute after Paperclip shows up. If Paperclip already has an owner, none is made. If the editor opens without a password, none is made either, because anyone could read it |
+| System plugins shows "Package root not found" | The plugin was installed by an older copy of this starter, which did not keep plugins. Press **Uninstall** next to it and install it again; its settings are still there |
 | The owner link has expired | In the editor's terminal run `bash scripts/owner-link.sh`. It makes a new link and the old one stops working |
 
 ## Give the agents a memory (Hindsight)
@@ -34,13 +35,13 @@ The link works once, for 72 hours. Whoever opens it first becomes the owner, so 
 Optional. With [Hindsight](https://github.com/vectorize-io/hindsight) the agents remember what was said on earlier tasks. You need a running Hindsight app in DevPanel, and to be the owner of this Paperclip.
 
 1. **Get the address and the token.** In DevPanel open the Hindsight project. The address is the one of its application. The token is in **Secret Managers**, under `HINDSIGHT_API_TENANT_API_KEY`.
-2. **Install the plugin.** In Paperclip open **More** in the left menu, then **Settings**, **System plugins**, **Install system plugin**. (**Plugins** in the left menu is another page.) Type `@vectorize-io/hindsight-paperclip` and press **Install**. It takes under a minute.
+2. **Install the plugin.** In Paperclip open **More** in the left menu, then **Settings**, **System plugins**, **Install system plugin**. (**Plugins** in the left menu is another page.) Type `@vectorize-io/hindsight-paperclip` and press **Install**. It takes a few seconds, two minutes at most.
 3. **Connect it.** Press **Configure** next to Hindsight Memory. Two fields matter, leave the others as they are:
-   - **Hindsight API URL**: the address, starting with `https://`.
-   - **Hindsight API Key**: press **+** (Create secret), give it any name, paste the token and press **Create & bind**. The page says to leave this empty when you host Hindsight yourself; on DevPanel it is needed.
+   - **Hindsight API URL**: replace what is there with the address, starting with `https://`.
+   - **Hindsight API Key (secret ref)**: press **+** (Create secret), give it any name, paste the token and press **Create & bind**. The page says to leave this empty when you host Hindsight yourself; on DevPanel it is needed.
 
    Then press **Save Configuration**.
-4. **Check that it works.** Write a comment on a task that has an agent. Open the Hindsight address, sign in with `HINDSIGHT_CP_ACCESS_KEY` from the same place as the token, and look for a memory bank whose name starts with `paperclip::`. If there is none after a few minutes, the token is wrong: do step 3 again.
+4. **Check that it works.** Write a comment on a task that is assigned to an agent. Comments on other tasks are not remembered. Open the Hindsight address, sign in with `HINDSIGHT_CP_ACCESS_KEY` from the same place as the token, and look for a memory bank whose name starts with `paperclip::`. If there is none after a few minutes, do step 3 again: most likely the token is wrong. Paperclip shows no message about it; `.logs/paperclip.log` has "Failed to retain comment" with the reason.
 
 **Test Configuration** in Paperclip only checks that the address answers. It also passes with a wrong token, so do step 4.
 
@@ -61,7 +62,7 @@ While Paperclip is being installed or started, the answer is a page with status 
 
 ## Pausing and updating
 
-- Pausing keeps everything. Accounts and companies are in PostgreSQL; settings, files, installed plugins and the sign-in secret are in `.paperclip/`, which git ignores. After resuming, Paperclip takes one to two minutes to start.
+- Pausing keeps everything Paperclip stores. Accounts and companies are in PostgreSQL; settings, files, installed plugins and the sign-in secret are in `.paperclip/`, which git ignores. After resuming, Paperclip takes one to two minutes to start.
 - To update Paperclip, change its version in `package.json` and restart the app. It installs again, once.
 - `overrides` in `package.json` gives Paperclip's agents Claude Code 2.1.328. From npm, Paperclip 2026.1214.0 comes with 2.1.257, which refuses Claude Opus 5.5 and other newer models. 2.1.328 is the version Paperclip's own build uses. When you update Paperclip, try it without this line first.
 
