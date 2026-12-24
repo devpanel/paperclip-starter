@@ -43,6 +43,8 @@ function commentStore({ db, url, hindsight, state, save, say, reason, saveEnded,
   let open = new Map();
   let current = null;
   const waits = new Map();
+  // Comments Hindsight was working on when last looked at, and until when they are not looked at again.
+  const busy = new Map();
 
   // Which comments the plugin takes, and where it puts them: as in its worker.ts and bank.ts.
   const wanted = (comment, { enabledAgentIds: only }) => !only?.length || only.includes(comment.agent_id);
@@ -171,9 +173,10 @@ function commentStore({ db, url, hindsight, state, save, say, reason, saveEnded,
     const bank = bankOf(company, config);
     // Asked before the document: a save that ends in between is then found as a document.
     if ((await saving(bank)).has(id)) {
-      toTheEnd(company, id);
-      // Time for that save to end: chosen, not measured.
-      return 5000;
+      // Its save may take minutes: the others go meanwhile, those of other organizations too. 5 s is chosen, not
+      // measured.
+      busy.set(id, now() + 5000);
+      return 0;
     }
     const there = await hindsight('GET', `${bank}/documents/${encodeURIComponent(id)}`)
       .catch((error) => { if (error.status !== 404) throw error; });
@@ -212,7 +215,7 @@ function commentStore({ db, url, hindsight, state, save, say, reason, saveEnded,
   }
 
   // The next of an organization whose own wait is over.
-  const ready = (company) => of(company).queue.find((id) => !(of(company).failed[id]?.next > now()));
+  const ready = (company) => of(company).queue.find((id) => !(of(company).failed[id]?.next > now() || busy.get(id) > now()));
 
   // One step, one comment at a time for all organizations. Returns how long to wait until the next one.
   async function step() {
