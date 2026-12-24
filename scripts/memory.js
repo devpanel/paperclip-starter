@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 const fs = require('fs');
 const { STATE, CHECK_EVERY, values } = require('./memory-state.js');
-const { commentStore } = require('./memory-comments.js');
+const { commentStore, failure } = require('./memory-comments.js');
 
 const PLUGIN = 'paperclip-plugin-hindsight';
 const PACKAGE = { packageName: '@vectorize-io/hindsight-paperclip', version: '0.4.2' };
@@ -28,9 +28,6 @@ const blame = ({ who, status }) => {
   if (who === 'Hindsight') return status === 401 || status === 403 ? STATE.token : STATE.unreachable;
   return status && STATE.refused;
 };
-// Hindsight's words for an AI key that is refused, or whose limit is used up: a gateway answers that with other
-// codes than a refusal, which Hindsight wraps in an error of no particular kind.
-const AI_KEY = /^ProviderAuthError|budget_exceeded|Budget has been exceeded/i;
 // Keys and addresses in what Paperclip or Hindsight answered.
 const PRIVATE = /pcp_[a-z]+_[0-9a-f]+|\bsk-[\w*-]+|\bBearer \S+|\b[a-z][\w+.-]*:\/\/[^\s"')]+|\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/gi;
 
@@ -147,7 +144,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
   const address = (company) => `${url}/mcp/${bank(company)}/`;
 
   const comments = commentStore({
-    db, url, hindsight, state, save, say, reason, saveEnded, every, now, isAiKey: (error) => AI_KEY.test(error), backoff: pause,
+    db, url, hindsight, state, save, say, reason, saveEnded, every, now, backoff: pause,
   });
   const configOf = (found, company) => found.configs
     .find((c) => c.company_id === company && c.plugin_id === found.plugin?.id)?.config_json;
@@ -467,10 +464,9 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     if (operation.status === 'completed') return wrong.delete(company);
     // Cancelled, or no longer known: that says nothing about saving.
     if (operation.status !== 'failed') return;
-    const error = String(operation.error_message);
-    const why = AI_KEY.test(error) ? STATE.aiKey : STATE.save;
-    // Other failures can quote what was being saved, and no comment goes into the log: their kind is enough.
-    const words = why === STATE.aiKey ? error.replace(/\s+/g, ' ').slice(0, 300) : /^\w*/.exec(error)[0];
+    // No comment goes into the log, and Hindsight's words can quote one: the kind and words of our own are enough.
+    const { aiKey, words } = failure(operation.error_message);
+    const why = aiKey ? STATE.aiKey : STATE.save;
     if (wrong.get(company) !== why) say(`the last save of ${company} failed: ${words}`);
     wrong.set(company, why);
   }

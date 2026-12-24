@@ -10,13 +10,33 @@ const SETTLE = 60000;
 // Between two tries of a comment that keeps failing alone: every try can cost AI.
 const ALONE = 3600000;
 const START = new Date(0).toISOString();
-// Hindsight's own word that the content is at fault, also wrapped in its other errors; anything else may be anybody's.
-const REFUSED = /ProviderContentPolicyError/;
+// Hindsight 1.3.1 keeps a failed save as its kind and then words that can quote the comment (worker/exceptions.py and
+// engine/retain/fact_extraction.py; a refused and a used-up AI key also seen in its table, 2026-12-24). So the shapes
+// are matched from the start only, where no comment's words can be, and none of the words is passed on.
+const FIRST = String.raw`RuntimeError: Fact extraction failed: \d+/\d+ chunks failed\. First failures: chunk \d+: `;
+// The content's own fault, by Hindsight's word; anything else may be anybody's.
+const REFUSED = new RegExp(`^(?:${FIRST})?ProviderContentPolicyError\\b`);
+const AUTH = /^ProviderAuthError\b/;
+// A used-up key: a gateway answers with other codes than a refusal, which Hindsight wraps in an error of no particular
+// kind, its body written the way Python writes it.
+const SPENT = new RegExp(`^${FIRST}\\w+: Error code: (?:400|422|429) - `
+  + String.raw`\{'error': \{'message': (?:['"]Budget has been exceeded|(?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"), 'type': 'budget_exceeded')`);
+
+// What a failed save says, and the words for the log.
+function failure(message) {
+  const error = String(message);
+  const refused = REFUSED.test(error);
+  const spent = SPENT.test(error);
+  const kind = /^\w*(?:Error|Exception|Timeout)(?=:|$)/.exec(error)?.[0] || 'an error of no known kind';
+  let words = refused ? 'ProviderContentPolicyError' : kind;
+  if (spent) words = `${kind}, the limit of the AI key is used up`;
+  return { refused, aiKey: AUTH.test(error) || spent, words };
+}
 
 // `state` is the setup's file, kept here: per organization the times its comments were switched off, and per address
 // the mark up to which they were looked at, those still to do, and those that failed: how often, when first, whether a
 // save succeeded since, and when to try again.
-function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, saveEnded, backoff, every, now }) {
+function commentStore({ db, url, hindsight, state, save, say, reason, saveEnded, backoff, every, now }) {
   const here = crypto.createHash('sha256').update(url).digest('hex');
   const of = (company) => ((state.orgs[company].comments ||= {})[here] ||= { upto: START, queue: [], failed: {} });
   // The organizations whose comments are stored now, each with the plugin's settings.
@@ -185,11 +205,9 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
       say(`stored an earlier comment of ${company}, ${mark.queue.length} left`);
       return 0;
     }
-    const error = String(answer.error_message);
-    // The kind of the error only, for the same reason.
-    const refused = REFUSED.test(error);
-    const why = refused ? 'ProviderContentPolicyError' : /^\w*/.exec(answer.error_message || answer.status)[0];
-    failed(company, id, why, refused ? 'refused' : isAiKey(error) ? 'everyone' : 'unknown', answer.created_at);
+    const { refused, aiKey, words } = failure(answer.error_message);
+    // Without a message there is only the status, as for one Hindsight no longer knows.
+    failed(company, id, answer.error_message ? words : answer.status, refused ? 'refused' : aiKey ? 'everyone' : 'unknown', answer.created_at);
     return 1000;
   }
 
@@ -221,4 +239,4 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
   return { note, see, step, saved };
 }
 
-module.exports = { commentStore };
+module.exports = { commentStore, failure };
