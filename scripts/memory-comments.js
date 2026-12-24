@@ -14,8 +14,8 @@ const START = new Date(0).toISOString();
 const REFUSED = /ProviderContentPolicyError/;
 
 // `state` is the setup's file, kept here: per organization the times its comments were switched off, and per address
-// the mark up to which they were looked at, those still to do, and those that failed: how often, the last save of
-// another comment seen then, whether one followed, and when to try again.
+// the mark up to which they were looked at, those still to do, and those that failed: how often, when first, whether a
+// save succeeded since, and when to try again.
 function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, saveEnded, backoff, every, now }) {
   const here = crypto.createHash('sha256').update(url).digest('hex');
   const of = (company) => ((state.orgs[company].comments ||= {})[here] ||= { upto: START, queue: [], failed: {} });
@@ -51,7 +51,6 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
   async function see(found, stores, check) {
     open = stores;
     if (!check) return;
-    await Promise.all([...open].map(([company, config]) => seeSaves(company, config)));
     const upto = new Date(Date.parse(found.at) - SETTLE).toISOString();
     for (const [company, config] of open) {
       const mark = of(company);
@@ -66,34 +65,20 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
     save();
   }
 
-  // The newest completed save of another comment in the memory, the plugin's among them: Hindsight names the comment
-  // as the document's id. '' when there is none.
-  async function lastSaved(bank, id) {
-    const answer = await hindsight('GET', `${bank}/operations?status=completed&limit=100`)
-      .catch((error) => { if (error.status !== 404) throw error; });
-    for (const { id: operation, document_id: other } of answer?.operations || []) {
-      // Not a comment, such as what an agent keeps itself; the database refuses an id of another shape.
-      if (other && other !== id && await db.comment(other).catch(() => null)) return operation;
-    }
-    return '';
-  }
-
-  // At a check: has another comment been saved since one that failed was first tried?
-  async function seeSaves(company, config) {
-    try {
-      for (const [id, count] of Object.entries(of(company).failed)) {
-        const last = await lastSaved(bankOf(company, config), id);
-        if (last && count.seen !== undefined && last !== count.seen) another(count);
-        count.seen = last;
-      }
-    } catch (error) {
-      say(`could not ask Hindsight about the saves of ${company}: ${reason(error)}`);
-    }
-  }
-  // A save of the organization succeeded, so trying again is worth it.
+  // A save succeeded, so trying again is worth it.
   function another(count) {
     count.others = true;
     delete count.next;
+  }
+  // At a check, with the memory's operations, newest first: has a save succeeded since one of those that failed was
+  // first tried? Both times are Hindsight's. A refused request has no operation and so no time: for it, what has
+  // succeeded by the first check after it does not count.
+  function saved(company, operations) {
+    const newest = operations.find((o) => o.task_type === 'retain' && o.status === 'completed')?.created_at || '';
+    for (const count of Object.values(of(company).failed)) {
+      if (count.at === undefined) count.at = newest;
+      else if (newest > count.at) another(count);
+    }
   }
 
   function drop(company, id) {
@@ -113,12 +98,12 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
   // `whose` the failure is. 'refused': the comment's, by Hindsight's own word. 'everyone': it would meet every comment
   // alike, as a refused AI key or token does. 'nobody': no answer. 'unknown': anything else; it counts against the
   // comment but leaves it out only when another was saved since it first failed, so what fails for all empties nothing.
-  // `seen` is the last save of another comment before this one was first sent.
-  function failed(company, id, why, whose, seen) {
+  // `at` is the time of the save that failed, when there is one.
+  function failed(company, id, why, whose, at) {
     const mark = of(company);
     let out = whose === 'refused';
     if (whose === 'unknown') {
-      const count = mark.failed[id] ||= { times: 0, others: false, seen };
+      const count = mark.failed[id] ||= { times: 0, others: false, at };
       count.times += 1;
       out = count.times >= 3 && count.others;
       if (count.times >= 3) count.next = now() + ALONE;
@@ -138,10 +123,10 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
   }
   // Never Hindsight's text for an answer to a save: it can quote the comment.
   // Before the save was sent nothing cost AI and nothing was said about the comment.
-  function broke({ company, id, seen, sent }, { status, message, cause }) {
+  function broke({ company, id, sent }, { status, message, cause }) {
     if (!status) return failed(company, id, reason({ message, cause }), 'nobody');
     const whose = status === 401 || status === 403 ? 'everyone' : sent ? 'unknown' : 'nobody';
-    failed(company, id, `Hindsight answered ${status}`, whose, seen);
+    failed(company, id, `Hindsight answered ${status}`, whose);
   }
 
   // The documents Hindsight is working on, the plugin's saves among them.
@@ -174,7 +159,6 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
       drop(company, id);
       return 0;
     }
-    if (!of(company).failed[id]) next.seen = await lastSaved(bank, id);
     const metadata = { agentId: comment.agent_id, companyId: company, issueId: comment.issue_id, commentId: id };
     next.sent = true;
     const { operation_id: operation } = await hindsight('POST', `${bank}/memories`,
@@ -185,7 +169,7 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
 
   // Asks how the save that was sent ended.
   async function follow() {
-    const { company, id, bank, operation, seen } = current;
+    const { company, id, bank, operation } = current;
     const answer = await hindsight('GET', `${bank}/operations/${operation}`);
     if (answer.status === 'pending' || answer.status === 'processing') return 1000;
     current = null;
@@ -202,7 +186,7 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
     // The kind of the error only, for the same reason.
     const refused = REFUSED.test(error);
     const why = refused ? 'ProviderContentPolicyError' : /^\w*/.exec(answer.error_message || answer.status)[0];
-    failed(company, id, why, refused ? 'refused' : isAiKey(error) ? 'everyone' : 'unknown', seen);
+    failed(company, id, why, refused ? 'refused' : isAiKey(error) ? 'everyone' : 'unknown', answer.created_at);
     return 1000;
   }
 
@@ -231,7 +215,7 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
     }
   }
 
-  return { note, see, step };
+  return { note, see, step, saved };
 }
 
 module.exports = { commentStore };

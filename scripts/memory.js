@@ -470,6 +470,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
   async function checkSaves(company) {
     try {
       const { operations } = await hindsight('GET', `/v1/default/banks/${bank(company)}/operations?type=retain&limit=100`);
+      comments.saved(company, operations);
       // Newest first. One that still waits or runs says nothing yet.
       const last = operations.find((o) => o.task_type === 'retain' && ['completed', 'failed'].includes(o.status));
       // Nothing has ended: a failed save found before still stands.
