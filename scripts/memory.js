@@ -55,11 +55,12 @@ function paperclipDb(sql) {
           where e.effect = 'include' and p.profile_key = 'app:' || e.connection_id`).map((e) => e.connection_id),
       };
     },
-    // Those the plugin stores: by the agent who wrote it, else the one the task is given to. Newest first.
+    // Those the plugin stores: by the agent who wrote it, else the one the task is given to; never a notice Paperclip
+    // writes itself, of which no event reaches the plugin. Newest first.
     comments: (company, since, upto) => sql`select c.id, c.created_at, coalesce(c.author_agent_id, i.assignee_agent_id) as agent_id
       from issue_comments c join issues i on i.id = c.issue_id
       where c.company_id = ${company} and c.created_at > ${since} and c.created_at <= ${upto} and c.deleted_at is null
-      and c.body ~ '[^[:space:]]' and coalesce(c.author_agent_id, i.assignee_agent_id) is not null
+      and c.author_type is distinct from 'system' and c.body ~ '[^[:space:]]' and coalesce(c.author_agent_id, i.assignee_agent_id) is not null
       order by c.created_at desc`,
     comment: async (id) => (await sql`select c.id, c.issue_id, c.body, coalesce(c.author_agent_id, i.assignee_agent_id) as agent_id
       from issue_comments c join issues i on i.id = c.issue_id where c.id = ${id} and c.deleted_at is null`)[0],
