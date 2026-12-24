@@ -7,7 +7,7 @@
 // plugin did not store are stored by memory-comments.js, which this runs beside the looks.
 const crypto = require('crypto');
 const fs = require('fs');
-const { STATE, CHECK_EVERY } = require('./memory-state.js');
+const { STATE, CHECK_EVERY, values } = require('./memory-state.js');
 const { commentStore } = require('./memory-comments.js');
 
 const PLUGIN = 'paperclip-plugin-hindsight';
@@ -79,7 +79,8 @@ function sameAddress(a, b) {
 
 // `every` is the pause between two looks and `cap` the longest wait after failures, in ms.
 function setup({ db, url, token, port, file, log = console.log, every = 30000, cap = 300000, now = Date.now }) {
-  url = String(url || '').replace(/\/+$/, '');
+  ({ url, token } = values(url, token));
+  url = url.replace(/\/+$/, '');
   // Switched off on purpose; a missing value is not that, and then nothing is changed.
   const off = url === 'off';
   // Whether there is, or was, a memory: an app that never had one gets no file.

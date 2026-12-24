@@ -35,9 +35,17 @@ function answer(file) {
   return { memory: stale ? STATE.stale : memory, memoryCheckedAt: at };
 }
 
+// The two values as somebody typed them, read in one way everywhere: spaces and line ends around a value are not part
+// of it, and "off" is a word, in any letters, not an address.
+function values(url, token) {
+  const plain = (value) => String(value || '').trim();
+  return { url: /^off$/i.test(plain(url)) ? 'off' : plain(url), token: plain(token) };
+}
+
 // Run by memory.sh before memory.js. A script that dies before its first write would leave no file, or an old "off",
 // and both read as "there is no memory" although the app has the values.
-function expect(file, url, token) {
+function expect(file, typedUrl, typedToken) {
+  const { url, token } = values(typedUrl, typedToken);
   if (url === 'off' || !(url || token)) return;
   let saved = {};
   try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* nothing made yet */ }
@@ -49,4 +57,4 @@ function expect(file, url, token) {
 
 if (require.main === module) expect('.memory.json', process.env.PAPERCLIP_MEMORY_URL, process.env.PAPERCLIP_MEMORY_TOKEN);
 
-module.exports = { STATE, CHECK_EVERY, answer };
+module.exports = { STATE, CHECK_EVERY, answer, values, expect };
