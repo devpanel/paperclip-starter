@@ -4,6 +4,7 @@
 const fs = require('fs');
 const http = require('http');
 const net = require('net');
+const memory = require('./memory-state.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const target = { host: '127.0.0.1', port: PORT + 1 };
@@ -60,7 +61,7 @@ function ownerInvite(health) {
 // ask this too and a busy small app may answer late. HEALTH_LIMIT only exists so tests can use a small number.
 const healthLimit = /^[1-9]\d{0,5}$/.test(process.env.HEALTH_LIMIT) ? Number(process.env.HEALTH_LIMIT) : 20000;
 
-// Paperclip's health answer with ownerInvite added. Anything but a 200 with a JSON object goes on as it came.
+// Paperclip's health answer with ownerInvite and the state of the memory added. Anything but a 200 with a JSON object goes on as it came.
 function health(req, res) {
   // The body is changed here, so it has to come whole and not compressed, never as "304, you have it already".
   const headers = { ...req.headers, 'accept-encoding': 'identity' };
@@ -78,7 +79,7 @@ function health(req, res) {
       let json;
       try { json = JSON.parse(body); } catch { /* not JSON */ }
       if (answer.statusCode === 200 && json && typeof json === 'object' && !Array.isArray(json)) {
-        body = Buffer.from(JSON.stringify({ ...json, ownerInvite: ownerInvite(json) }));
+        body = Buffer.from(JSON.stringify({ ...json, ownerInvite: ownerInvite(json), ...memory.answer('.memory.json') }));
         // rawHeaders is name, value, name, value: drop the pairs that described the old body.
         const old = /^(content-length|content-encoding|transfer-encoding|etag|last-modified)$/i;
         head = head.filter((_, i) => !old.test(head[i - (i % 2)]));
