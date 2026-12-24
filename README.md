@@ -59,6 +59,8 @@ You need a running Hindsight app in DevPanel. There is nothing to set up inside 
 | **Plugins**, and **Settings**, **System plugins** | **Hindsight Memory**, the plugin that saves the comments. It has a **Connect** button: pressing it changes nothing for the agents, they get their tools from **Memory** |
 | Secrets of the organization | **Hindsight token** |
 
+If somebody had already connected this Hindsight by hand (the same memory), no second connection is made: that one is taken over. It gets the app's address and token, and is then open to all agents with `recall` and `retain`, whatever had been chosen for it before.
+
 ### What you can change
 
 These stay as you leave them, also after a restart and an update:
@@ -82,6 +84,8 @@ Taking the two values away does **not** switch it off. Nothing changes then: Pap
 
 `https://<the app's address>/api/health` has `memory` and `memoryCheckedAt` (when it was last checked, every five minutes). The reasons are in `.logs/paperclip.log`, on lines with `[starter] memory:`.
 A failed save shows only when Hindsight gives up on it, after some tries of its own: that can take several minutes.
+
+With more than one organization, Paperclip itself writes `startup config delivery rejected — single-tenant plugin configured for multiple companies` in the same log when it starts. It is harmless: the plugin reads each organization's settings when it needs them.
 
 | `memory` | What it means and what to do |
 |---|---|
