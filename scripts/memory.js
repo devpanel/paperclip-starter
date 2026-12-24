@@ -300,8 +300,12 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     const secretId = (connection) => connection?.credential_secret_refs?.[0]?.secretId;
     const secret = byId(secretId(memory)) || byId(org.secret) || secrets.find((s) => s.name === SECRET)
       || byId(config?.hindsightApiKeyRef?.secretId);
-    // What a secret holds cannot be read: what was written last, and as which version, is remembered instead.
-    const mark = (version) => `${version} ${sha256(token)}`;
+    // What a secret holds cannot be read: what was written last, and as which version, is remembered instead. The token
+    // is in that mark only under a random value of this file, so that the mark alone does not let anybody try tokens.
+    const mark = (version) => {
+      state.salt ||= crypto.randomBytes(32).toString('hex');
+      return `${version} ${crypto.createHmac('sha256', state.salt).update(token).digest('hex')}`;
+    };
     const written = (id, version) => { org.written = { ...org.written, [id]: mark(version) }; };
     if (!secret) {
       step(`store the token for ${company}`, async () => {
