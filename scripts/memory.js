@@ -207,10 +207,15 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
   }
 
   // The mark comes first: a run that is killed afterwards still knows that the plugin has to be switched on again.
+  // When Paperclip answers that it did not, the mark goes, or it would undo an owner's own switch-off.
   async function disable(id) {
     state.pluginOff = true;
     save();
-    await paperclip('POST', `/plugins/${id}/disable`, {});
+    await paperclip('POST', `/plugins/${id}/disable`, {}).catch(async (error) => {
+      if (error.status && (await db.read()).plugin?.status !== 'disabled') delete state.pluginOff;
+      save();
+      throw error;
+    });
   }
   const enable = (id) => paperclip('POST', `/plugins/${id}/enable`, {});
   // Paperclip's status does not say whether the plugin's process is there.
