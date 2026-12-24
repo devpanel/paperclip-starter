@@ -55,10 +55,11 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
     for (const [company, config] of open) {
       const mark = of(company);
       if (upto <= mark.upto) continue;
-      // Oldest first, so that Hindsight learns things in the order they were said.
-      const since = (await db.comments(company, mark.upto, upto))
+      // The newest are counted up to now, those still too young to queue among them: else older ones would take their
+      // places. Oldest first, so that Hindsight learns things in the order they were said.
+      const since = (await db.comments(company, mark.upto, found.at))
         .filter((c) => wanted(c, config) && !writtenWhileOff(company, c.created_at.getTime()))
-        .slice(0, NEWEST).map((c) => c.id).reverse();
+        .slice(0, NEWEST).filter((c) => c.created_at.getTime() <= Date.parse(upto)).map((c) => c.id).reverse();
       mark.queue = [...mark.queue.filter((id) => !since.includes(id)), ...since].slice(-NEWEST);
       mark.upto = upto;
     }
