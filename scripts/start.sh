@@ -27,5 +27,7 @@ if [ "$(cat .installed 2>/dev/null)" != "$want" ] || ! loads 2> /dev/null; then
   echo "$want" > .installed
 fi
 export PORT=$PAPERCLIP_PORT
+# Agents' commands get Paperclip's environment: the memory's token is only for scripts/memory.js.
+unset PAPERCLIP_MEMORY_URL PAPERCLIP_MEMORY_TOKEN
 [ -f "$PAPERCLIP_HOME/instances/default/config.json" ] || exec npx paperclipai onboard --yes --bind lan --no-install-service
 exec npx paperclipai run

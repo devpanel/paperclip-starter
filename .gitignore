@@ -5,3 +5,4 @@ node_modules/
 .vscode/
 owner-link.txt
 .owner-invite
+.memory.json

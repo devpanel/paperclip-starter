@@ -5,6 +5,10 @@ cd "$APP_ROOT" || exit 1
 rm -f /tmp/paperclip-stops
 (while true; do node scripts/front.js; echo "[starter] the front page stopped, again in 2 s"; sleep 2; done) &
 bash scripts/owner-link.sh &
+# Only for an app that has, or had, a memory: the others pay nothing for it.
+if [ -n "$PAPERCLIP_MEMORY_URL$PAPERCLIP_MEMORY_TOKEN" ] || [ -f .memory.json ]; then
+  (while true; do bash scripts/memory.sh; echo "[starter] the memory setup stopped, again in 30 s"; sleep 30; done) &
+fi
 # Paperclip can run for weeks without a restart, so the log is also kept small while it runs.
 (while true; do sleep 300; trim_log .logs/paperclip.log; done) &
 stops=0
