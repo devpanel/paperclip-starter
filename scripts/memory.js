@@ -434,7 +434,9 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
       if (await running(id)) wrong.delete('plugin');
     } catch (error) {
       say(`could not check the plugin: ${reason(error)}`);
-      if (blame(error)) wrong.set('plugin', blame(error));
+      // Switching on a plugin whose process will not start is answered like a refusal, and leaves it as broken.
+      const why = blame(error) && (await db.read()).plugin?.status === 'error' ? STATE.plugin : blame(error);
+      if (why) wrong.set('plugin', why);
       else unseen = true;
     }
   }
