@@ -3,8 +3,9 @@
 // what is there with what is wanted and repairs the difference, so a first start, a restart, a stop halfway and a new
 // organization all go the same way. What the owner is free to change is left as found; spec "What the setup owns"
 // says which that is. Paperclip is changed through its API, with a key of the owner that lives only while something
-// is being repaired or checked; its tables are only read. The state it finds goes to the file, for front.js. Comments the
-// plugin did not store are stored by memory-comments.js, which this runs beside the looks.
+// is being repaired or checked; of its tables only that of those keys is written, the others are only read. The state
+// it finds goes to the file, for front.js. Comments the plugin did not store are stored by memory-comments.js, which
+// this runs beside the looks.
 const crypto = require('crypto');
 const fs = require('fs');
 const { STATE, CHECK_EVERY, values } = require('./memory-state.js');
@@ -304,7 +305,8 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     const secret = byId(secretId(memory)) || byId(org.secret) || secrets.find((s) => s.name === SECRET)
       || byId(config?.hindsightApiKeyRef?.secretId);
     // What a secret holds cannot be read: what was written last, and as which version, is remembered instead. The token
-    // is in that mark only under a random value of this file, so that the mark alone does not let anybody try tokens.
+    // is in that mark under a random value, so that the mark is of no use elsewhere. That value is in the same file:
+    // whoever reads the file can try tokens against the mark, which only a long random token withstands.
     const mark = (version) => {
       state.salt ||= crypto.randomBytes(32).toString('hex');
       return `${version} ${crypto.createHmac('sha256', state.salt).update(token).digest('hex')}`;
