@@ -3,10 +3,12 @@
 // what is there with what is wanted and repairs the difference, so a first start, a restart, a stop halfway and a new
 // organization all go the same way. What the owner is free to change is left as found; spec "What the setup owns"
 // says which that is. Paperclip is changed through its API, with a key of the owner that lives only while something
-// is being repaired or checked; its tables are only read. The state it finds goes to the file, for front.js.
+// is being repaired or checked; its tables are only read. The state it finds goes to the file, for front.js. Comments the
+// plugin did not store are stored by memory-comments.js, which this runs beside the looks.
 const crypto = require('crypto');
 const fs = require('fs');
 const { STATE, CHECK_EVERY } = require('./memory-state.js');
+const { commentStore } = require('./memory-comments.js');
 
 const PLUGIN = 'paperclip-plugin-hindsight';
 const PACKAGE = { packageName: '@vectorize-io/hindsight-paperclip', version: '0.4.2' };
@@ -37,7 +39,10 @@ function paperclipDb(sql) {
     async read() {
       const [admin] = await sql`select user_id from instance_user_roles where role = 'instance_admin' order by created_at limit 1`;
       const [plugin] = await sql`select id, status, version from plugins where plugin_key = ${PLUGIN}`;
+      const [{ at }] = await sql`select now() as at`;
       return {
+        // The database's clock: the one comments are dated by.
+        at: at.toISOString(),
         owner: admin?.user_id,
         companies: (await sql`select id from companies where status <> 'archived' order by created_at`).map((c) => c.id),
         plugin,
@@ -50,6 +55,14 @@ function paperclipDb(sql) {
           where e.effect = 'include' and p.profile_key = 'app:' || e.connection_id`).map((e) => e.connection_id),
       };
     },
+    // Those the plugin stores: by the agent who wrote it, else the one the task is given to. Newest first.
+    comments: (company, since, upto) => sql`select c.id, c.created_at, coalesce(c.author_agent_id, i.assignee_agent_id) as agent_id
+      from issue_comments c join issues i on i.id = c.issue_id
+      where c.company_id = ${company} and c.created_at > ${since} and c.created_at <= ${upto} and c.deleted_at is null
+      and c.body ~ '[^[:space:]]' and coalesce(c.author_agent_id, i.assignee_agent_id) is not null
+      order by c.created_at desc`,
+    comment: async (id) => (await sql`select c.id, c.issue_id, c.body, coalesce(c.author_agent_id, i.assignee_agent_id) as agent_id
+      from issue_comments c join issues i on i.id = c.issue_id where c.id = ${id} and c.deleted_at is null`)[0],
     addKey: (userId, hash) => sql`insert into board_api_keys (user_id, name, key_hash, expires_at)
       values (${userId}, ${KEY_NAME}, ${hash}, now() + interval '10 minutes')`,
     // By name, so that the key of a run that was killed goes too.
@@ -129,6 +142,24 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
   // The bank is the one the plugin writes to with one memory per organization.
   const bank = (company) => encodeURIComponent(`paperclip::${company}`);
   const address = (company) => `${url}/mcp/${bank(company)}/`;
+
+  const comments = commentStore({
+    db, url, hindsight, state, save, say, reason, saveEnded, every, now, isAiKey: (error) => AI_KEY.test(error), backoff: pause,
+  });
+  const configOf = (found, company) => found.configs
+    .find((c) => c.company_id === company && c.plugin_id === found.plugin?.id)?.config_json;
+  // Uninstalled or switched off by the owner, the plugin is not a failure.
+  const pluginLeft = ({ plugin }) => (plugin
+    ? plugin.status === 'uninstalled' || (plugin.status === 'disabled' && !state.pluginOff) : state.plugin);
+  // Whether comments written now are to be kept out of Memory.
+  const silenced = (found, company) => Boolean(off || pluginLeft(found) || switchedOffByOwner(found, company)
+    || state.orgs[company].off?.length || configOf(found, company)?.autoRetain === false);
+
+  // Where comments are stored now: the organizations whose memory is on, with the plugin's settings.
+  const storing = (found) => new Map(found.companies.filter((company) => !silenced(found, company) && limited.get(company)
+      && found.plugin?.status === 'ready' && configOf(found, company)?.hindsightApiUrl === url
+      && memories(found, company).some((c) => c.status === 'active' && c.enabled))
+    .map((company) => [company, configOf(found, company)]));
 
   // The connections that are, or were, to this organization's memory. They are remembered by id, so that one the owner
   // deleted is not made again and one that still points at the last address is found.
@@ -259,7 +290,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     const known = memories(found, company);
     const live = known.filter((c) => c.status !== 'archived');
     const memory = live.find((c) => c.status === 'active') || live[0];
-    const config = found.configs.find((c) => c.company_id === company && c.plugin_id === plugin?.id)?.config_json;
+    const config = plugin ? configOf(found, company) : undefined;
 
     // A connection keeps its secret, Paperclip cannot give it another one; so that one is used, also by the plugin.
     const secrets = found.secrets.filter((s) => s.company_id === company);
@@ -355,6 +386,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
   async function look() {
     const found = await db.read();
     if (!off) remember(found);
+    if (kept) comments.note(found, (company) => silenced(found, company));
     save();
     return found;
   }
@@ -422,6 +454,18 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     }
   }
 
+  function saveEnded(company, operation) {
+    if (operation.status === 'completed') return wrong.delete(company);
+    // Cancelled, or no longer known: that says nothing about saving.
+    if (operation.status !== 'failed') return;
+    const error = String(operation.error_message);
+    const why = AI_KEY.test(error) ? STATE.aiKey : STATE.save;
+    // Other failures can quote what was being saved, and no comment goes into the log: their kind is enough.
+    const words = why === STATE.aiKey ? error.replace(/\s+/g, ' ').slice(0, 300) : /^\w*/.exec(error)[0];
+    if (wrong.get(company) !== why) say(`the last save of ${company} failed: ${words}`);
+    wrong.set(company, why);
+  }
+
   // How the last save ended. A failed one leaves no document, so only this list shows it.
   async function checkSaves(company) {
     try {
@@ -430,11 +474,8 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
       const last = operations.find((o) => o.task_type === 'retain' && ['completed', 'failed'].includes(o.status));
       // Nothing has ended: a failed save found before still stands.
       if (!last && [STATE.aiKey, STATE.save].includes(wrong.get(company))) return;
-      if (last?.status !== 'failed') return wrong.delete(company);
-      const error = String(last.error_message);
-      const why = AI_KEY.test(error) ? STATE.aiKey : STATE.save;
-      if (wrong.get(company) !== why) say(`the last save of ${company} failed: ${error.replace(/\s+/g, ' ').slice(0, 300)}`);
-      wrong.set(company, why);
+      if (!last) return wrong.delete(company);
+      saveEnded(company, last);
     } catch (error) {
       say(`could not ask Hindsight about the saves of ${company}: ${reason(error)}`);
       wrong.set(company, blame(error));
@@ -453,10 +494,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     if (off) return STATE.off;
     const counted = found.companies.filter((company) => !switchedOffByOwner(found, company));
     if (found.owner && found.companies.length && !counted.length) return STATE.off;
-    const status = found.plugin?.status;
-    // Uninstalled or switched off by the owner, the plugin is not a failure.
-    const left = status ? status === 'uninstalled' || (status === 'disabled' && !state.pluginOff) : state.plugin;
-    const groups = new Set(left ? counted : [...counted, 'plugin']);
+    const groups = new Set(pluginLeft(found) ? counted : [...counted, 'plugin']);
     const reasons = new Set();
     for (const [group, { why }] of retry) if (groups.has(group)) reasons.add(why || STATE.settingUp);
     for (const [group, why] of wrong) if (groups.has(group)) reasons.add(why);
@@ -487,6 +525,13 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
           checkedAt = now();
           publish(STATE.missing, true);
         }
+        // Memory goes on without the values, so what its owner switches off meanwhile is still noted. Nothing else is:
+        // what a person made by hand is not to be taken for the setup's own.
+        if (kept) {
+          const found = await db.read();
+          comments.note(found, (company) => silenced(found, company));
+          save();
+        }
         return every;
       }
       if (off && !idle) say('the address is "off"');
@@ -506,6 +551,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
         await Promise.all(found.companies.filter((company) => limited.get(company)).map(checkSaves));
         checkedAt = now();
       }
+      await comments.see(found, storing(found), check);
       // A wait that was over and was not followed by a new failure is forgotten.
       for (const [group, entry] of over) if (retry.get(group) === entry) retry.delete(group);
       publish(reading(found), check);
@@ -518,23 +564,28 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     return pause(failures);
   }
 
-  return { tick };
+  return { tick, store: comments.step };
 }
 
 async function main() {
   const postgres = require('postgres');
   const sql = postgres(process.env.DATABASE_URL, { max: 1, connect_timeout: 10 });
-  const { tick } = setup({
+  const { tick, store } = setup({
     db: paperclipDb(sql),
     url: process.env.PAPERCLIP_MEMORY_URL,
     token: process.env.PAPERCLIP_MEMORY_TOKEN,
     port: process.env.PAPERCLIP_PORT,
     file: '.memory.json',
   });
-  for (;;) {
-    const pause = await tick();
-    await new Promise((ok) => setTimeout(ok, pause));
-  }
+  const repeat = async (step) => {
+    for (;;) {
+      const pause = await step();
+      await new Promise((ok) => setTimeout(ok, pause));
+    }
+  };
+  // Side by side, so that storing many comments keeps no new organization waiting.
+  repeat(tick);
+  repeat(store);
 }
 
 if (require.main === module) main();
