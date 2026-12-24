@@ -26,6 +26,9 @@ const blame = ({ who, status }) => {
   if (who === 'Hindsight') return status === 401 || status === 403 ? STATE.token : STATE.unreachable;
   return status && STATE.refused;
 };
+// Hindsight's words for an AI key that is refused, or whose limit is used up: a gateway answers that with other
+// codes than a refusal, which Hindsight wraps in an error of no particular kind.
+const AI_KEY = /^ProviderAuthError|budget_exceeded|Budget has been exceeded/i;
 // Keys and addresses in what Paperclip or Hindsight answered.
 const PRIVATE = /pcp_[a-z]+_[0-9a-f]+|\bsk-[\w*-]+|\bBearer \S+|\b[a-z][\w+.-]*:\/\/[^\s"')]+|\b\d{1,3}(\.\d{1,3}){3}(:\d+)?\b/gi;
 
@@ -88,6 +91,8 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
   const wrong = new Map();
   let checkedAt = -Infinity;
   const checkDue = () => now() - checkedAt >= CHECK_EVERY;
+  // Paperclip did not answer the last look at the plugin, as when it is still starting: the next look tries again.
+  let unseen = false;
 
   // Each organization, and the plugin, waits by itself after a failure, so that one that keeps failing delays no other.
   const retry = new Map();
@@ -385,6 +390,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
 
   // Without a process it is switched off and on; only when that does not help is it said.
   async function checkPlugin({ id, status }) {
+    unseen = false;
     try {
       if (await running(id)) return wrong.delete('plugin');
       wrong.set('plugin', STATE.plugin);
@@ -396,6 +402,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     } catch (error) {
       say(`could not check the plugin: ${reason(error)}`);
       if (blame(error)) wrong.set('plugin', blame(error));
+      else unseen = true;
     }
   }
 
@@ -425,7 +432,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
       if (!last && [STATE.aiKey, STATE.save].includes(wrong.get(company))) return;
       if (last?.status !== 'failed') return wrong.delete(company);
       const error = String(last.error_message);
-      const why = error.startsWith('ProviderAuthError') ? STATE.aiKey : STATE.save;
+      const why = AI_KEY.test(error) ? STATE.aiKey : STATE.save;
       if (wrong.get(company) !== why) say(`the last save of ${company} failed: ${error.replace(/\s+/g, ' ').slice(0, 300)}`);
       wrong.set(company, why);
     } catch (error) {
@@ -445,6 +452,7 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
   function reading(found) {
     if (off) return STATE.off;
     const counted = found.companies.filter((company) => !switchedOffByOwner(found, company));
+    if (found.owner && found.companies.length && !counted.length) return STATE.off;
     const status = found.plugin?.status;
     // Uninstalled or switched off by the owner, the plugin is not a failure.
     const left = status ? status === 'uninstalled' || (status === 'disabled' && !state.pluginOff) : state.plugin;
@@ -492,7 +500,8 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
       const check = repairs || checkDue();
       // A run can take minutes: what it is about to repair is said first.
       if (repairs) publish(reading(found), true);
-      if (repairs || (check && toCheck(found))) found = await run(found, check);
+      const see = check || unseen;
+      if (repairs || (see && toCheck(found))) found = await run(found, see);
       if (check) {
         await Promise.all(found.companies.filter((company) => limited.get(company)).map(checkSaves));
         checkedAt = now();

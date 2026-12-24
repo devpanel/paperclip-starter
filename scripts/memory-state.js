@@ -30,9 +30,23 @@ function answer(file) {
   }
   const memory = Object.values(STATE).includes(saved.memory) ? saved.memory : STATE.settingUp;
   const at = saved.checkedAt || null;
-  // Three checks missed: the script is gone. What the app's own values say stays true without it.
-  const stale = memory !== STATE.off && memory !== STATE.missing && Date.now() - Date.parse(at) > 3 * CHECK_EVERY;
+  // Three checks missed, or none yet: the script is gone. What the app's own values say stays true without it.
+  const stale = memory !== STATE.off && memory !== STATE.missing && !(Date.now() - Date.parse(at) <= 3 * CHECK_EVERY);
   return { memory: stale ? STATE.stale : memory, memoryCheckedAt: at };
 }
+
+// Run by memory.sh before memory.js. A script that dies before its first write would leave no file, or an old "off",
+// and both read as "there is no memory" although the app has the values.
+function expect(file, url, token) {
+  if (url === 'off' || !(url || token)) return;
+  let saved = {};
+  try { saved = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { /* nothing made yet */ }
+  if (saved.memory && saved.memory !== STATE.off && saved.memory !== STATE.missing) return;
+  const memory = url && token ? STATE.stale : STATE.missing;
+  fs.writeFileSync(`${file}.new`, JSON.stringify({ orgs: {}, ...saved, memory, checkedAt: null }), { mode: 0o600 });
+  fs.renameSync(`${file}.new`, file);
+}
+
+if (require.main === module) expect('.memory.json', process.env.PAPERCLIP_MEMORY_URL, process.env.PAPERCLIP_MEMORY_TOKEN);
 
 module.exports = { STATE, CHECK_EVERY, answer };
