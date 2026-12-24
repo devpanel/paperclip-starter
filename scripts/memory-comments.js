@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const NEWEST = 200;
 // Younger comments are left to the plugin, which may not have sent them yet. A minute is chosen, not measured.
 const SETTLE = 60000;
-// Between two tries of a comment that keeps failing alone: every try can cost AI.
+// Between two tries of a comment that keeps failing alone: every try can cost AI. An hour is chosen, not measured.
 const ALONE = 3600000;
 const START = new Date(0).toISOString();
 // Hindsight 1.3.1 keeps a failed save as its kind and then words that can quote the comment (worker/exceptions.py and
