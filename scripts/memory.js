@@ -45,7 +45,7 @@ function paperclipDb(sql) {
         companies: (await sql`select id from companies where status <> 'archived' order by created_at`).map((c) => c.id),
         plugin,
         configs: await sql`select plugin_id, company_id, config_json from plugin_config`,
-        connections: await sql`select id, company_id, transport, status, enabled, agent_instructions, config, credential_secret_refs
+        connections: await sql`select id, company_id, transport, status, enabled, health_status, agent_instructions, config, credential_secret_refs
           from tool_connections where transport in ('mcp_remote', 'plugin') order by created_at`,
         secrets: await sql`select id, company_id, name, latest_version, status from company_secrets where deleted_at is null`,
         // The connections that give agents tools, through the list that "finish" keeps for each.
@@ -362,6 +362,11 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
         change(`replace the instruction of the connection ${c.id} for ${company}`, { agentInstructions: { ...c.agent_instructions, text: INSTRUCTION } });
       }
       if (org.off?.includes(c.id) && !c.enabled) change(`switch the connection ${c.id} on again for ${company}`, { enabled: true });
+      // Paperclip offers agents a connection only while it has it as healthy, which one failed call ends. It looks
+      // again by itself after 15 minutes (its catalog/health-schedule.js); it is asked to look now.
+      if (c.status === 'active' && c.enabled && !['ok', 'healthy'].includes(c.health_status)) {
+        step(`have Paperclip check the connection ${c.id} of ${company} again`, () => paperclip('POST', `/tool-connections/${c.id}/health-check`, {}));
+      }
     }
 
     // A draft is not finished. An active one that is switched off is left so: finishing would switch it on.
