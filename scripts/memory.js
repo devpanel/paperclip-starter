@@ -137,7 +137,8 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     }
     return json;
   }
-  // The long limit is for the plugin, which Paperclip downloads before it answers.
+  // The long limit is for the plugin, which Paperclip downloads before it answers: 3 minutes for that, and 20 s for
+  // Hindsight, are chosen, not measured.
   const paperclip = (method, path, body) => call('Paperclip', `http://127.0.0.1:${port}/api${path}`, key, method, body, 180000);
   const hindsight = (method, path, body) => call('Hindsight', `${url}${path}`, token, method, body, 20000);
 
@@ -474,7 +475,8 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
     wrong.set(company, why);
   }
 
-  // How the last save ended. A failed one leaves no document, so only this list shows it.
+  // How the last save ended. A failed one leaves no document, so only this list shows it. Its newest 100 are asked for:
+  // chosen, not measured.
   async function checkSaves(company) {
     try {
       const { operations } = await hindsight('GET', `/v1/default/banks/${bank(company)}/operations?type=retain&limit=100`);

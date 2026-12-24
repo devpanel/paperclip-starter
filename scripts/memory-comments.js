@@ -5,7 +5,7 @@
 const crypto = require('crypto');
 
 const NEWEST = 200;
-// Younger comments are left to the plugin, which may not have sent them yet.
+// Younger comments are left to the plugin, which may not have sent them yet. A minute is chosen, not measured.
 const SETTLE = 60000;
 // Between two tries of a comment that keeps failing alone: every try can cost AI.
 const ALONE = 3600000;
@@ -129,7 +129,7 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
     failed(company, id, `Hindsight answered ${status}`, whose);
   }
 
-  // The documents Hindsight is working on, the plugin's saves among them.
+  // The documents Hindsight is working on, the plugin's saves among them: at most 100 of each kind, chosen, not measured.
   async function saving(bank) {
     const lists = await Promise.all(['pending', 'processing']
       // 404: a memory nothing was ever saved in.
@@ -151,6 +151,7 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
     // Asked before the document: a save that ends in between is then found as a document.
     if ((await saving(bank)).has(id)) {
       toTheEnd(company, id);
+      // Time for that save to end: chosen, not measured.
       return 5000;
     }
     const there = await hindsight('GET', `${bank}/documents/${encodeURIComponent(id)}`)
@@ -164,6 +165,7 @@ function commentStore({ db, url, hindsight, state, save, say, reason, isAiKey, s
     const { operation_id: operation } = await hindsight('POST', `${bank}/memories`,
       { items: [{ content: comment.body, context: 'paperclip', document_id: id, metadata }], async: true });
     current = { ...next, bank, operation };
+    // A second between two questions about a save, and before the next step after a failure: chosen, not measured.
     return 1000;
   }
 
