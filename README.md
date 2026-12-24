@@ -32,18 +32,94 @@ The link works once, for 72 hours. Whoever opens it first becomes the owner, so 
 
 ## Give the agents a memory (Hindsight)
 
-Optional. With [Hindsight](https://github.com/vectorize-io/hindsight) the agents remember what was said on earlier tasks. You need a running Hindsight app in DevPanel, and to be the owner of this Paperclip.
+Optional. With [Hindsight](https://github.com/vectorize-io/hindsight) the agents remember what people said on earlier tasks. You tell an agent something once, in a comment; later another agent of the same organization knows it, on another task.
 
-1. **Get the address and the token.** In DevPanel open the Hindsight project. The address is the one of its application. The token is in **Secret Managers**, under `HINDSIGHT_API_TENANT_API_KEY`.
-2. **Install the plugin.** In Paperclip open **More** in the left menu, then **Settings**, **System plugins**, **Install system plugin**. (**Plugins** in the left menu is another page.) Type `@vectorize-io/hindsight-paperclip` and press **Install**. It takes a few seconds, two minutes at most.
-3. **Connect it.** Press **Configure** next to Hindsight Memory. Two fields matter, leave the others as they are:
-   - **Hindsight API URL**: replace what is there with the address, starting with `https://`.
-   - **Hindsight API Key (secret ref)**: press **+** (Create secret), give it any name, paste the token and press **Create & bind**. The page says to leave this empty when you host Hindsight yourself; on DevPanel it is needed.
+- Saved are the comments on tasks that are given to an agent, and the comments agents write.
+- At the start of a task the agent looks in its memory.
+- Each organization has its own memory. One does not see another's.
 
-   Then press **Save Configuration**.
-4. **Check that it works.** Write a comment on a task that is assigned to an agent. Comments on other tasks are not remembered. Open the Hindsight address, sign in with `HINDSIGHT_CP_ACCESS_KEY` from the same place as the token, and look for a memory bank whose name starts with `paperclip::`. If there is none after a few minutes, do step 3 again: most likely the token is wrong. Paperclip shows no message about it; `.logs/paperclip.log` has "Failed to retain comment" with the reason.
+### Switch it on
 
-**Test Configuration** in Paperclip only checks that the address answers. It also passes with a wrong token, so do step 4.
+You need a running Hindsight app in DevPanel. There is nothing to set up inside Paperclip: the app does it when it has these two values.
+
+| Name | Value |
+|---|---|
+| `PAPERCLIP_MEMORY_URL` | the address of the Hindsight app, starting with `https://` |
+| `PAPERCLIP_MEMORY_TOKEN` | its token: in the Hindsight project under **Secret Managers**, `HINDSIGHT_API_TENANT_API_KEY` |
+
+1. In this Paperclip's project in DevPanel open **Secret Managers** and add a set with the two names and values. If the app already has a set, add the two to it and keep the others.
+2. Choose the set as **Secret Manager** when you create the application. For an application that exists, choose it on its configuration page and press **Apply Configuration** (see "An app that exists already" first).
+3. Become the owner and make your organization. Its memory is on within a minute. A new organization later gets its own the same way.
+
+### What you will see
+
+| Where in Paperclip | What is there |
+|---|---|
+| **Plugins**, then **Connections** | **Memory**, open to all agents, with two tools: `recall` (look something up) and `retain` (keep something), and an instruction that tells agents to look first. It is called **Memory (Hindsight)** when you already have something else called Memory |
+| **Plugins**, and **Settings**, **System plugins** | **Hindsight Memory**, the plugin that saves the comments. It has a **Connect** button: pressing it changes nothing for the agents, they get their tools from **Memory** |
+| Secrets of the organization | **Hindsight token** |
+
+### What you can change
+
+These stay as you leave them, also after a restart and an update:
+
+- the instruction of **Memory**;
+- **Memory** switched off or deleted, for one organization. The agents then have no memory, but the plugin goes on saving new comments;
+- **Auto-retain Issue Comments** switched off in the plugin's settings, and the plugin's other settings;
+- the plugin uninstalled.
+
+These are put back within a minute: the address and the token in the plugin and in the connections, one memory for each organization (**Bank Granularity**), and that Hindsight offers agents `recall` and `retain` only, never the tools that delete.
+
+A newer copy of this starter upgrades the plugin, and replaces the instruction if you did not edit it.
+
+### Switch it off
+
+Set `PAPERCLIP_MEMORY_URL` to `off` in the set and press **Apply Configuration**. **Memory** and the plugin are switched off and nothing is deleted. With an address again, what was switched off this way is switched on again.
+
+Taking the two values away does **not** switch it off. Nothing changes then: Paperclip keeps the token and the agents go on using the memory. This way an upgrade that forgets the set does not cost you your memory.
+
+### Is it working
+
+`https://<the app's address>/api/health` has `memory` and `memoryCheckedAt` (when it was last checked, every five minutes). The reasons are in `.logs/paperclip.log`, on lines with `[starter] memory:`.
+A failed save shows only when Hindsight gives up on it, after some tries of its own: that can take several minutes.
+
+| `memory` | What it means and what to do |
+|---|---|
+| `on` | It works |
+| `off` | Switched off, or the app never got the two values |
+| `waiting for an organization` | Become the owner and make an organization |
+| `setting up` | Wait a minute or two. If it stays, read the log |
+| `failing: address or token missing` | The app lost one of the two values. Give it the set again. Memory goes on meanwhile |
+| `failing: not checked for 15 minutes` | The part that sets up memory is not running. Restart the app, then read the log |
+| `failing: Paperclip refused the setup` | Read the log. One cause: your organization already used both names, **Memory** and **Memory (Hindsight)**, for connections of its own. Paperclip keeps both names also after you delete or rename those connections, so the setup cannot make a memory in that organization. The other organizations' memory goes on working, but `/api/health` says this until that organization is archived |
+| `failing: plugin not running` | Restart the app, then read the log |
+| `failing: not reachable` | The Hindsight does not answer. Check that its app runs and that the address is right |
+| `failing: token refused` | The token is not this Hindsight's. Correct it in the set and press **Apply Configuration** |
+| `failing: AI key refused` | The Hindsight app's own AI key is wrong, or its limit is used up. Correct that in the Hindsight. Comments from this time are saved afterwards |
+| `failing: last save failed` | Read the log. It is tried again |
+
+### Comments from before, and those that were missed
+
+When memory comes on, the newest 200 comments of each organization that were written before are saved too, one after another in the background. Paperclip's own notices on a task are not comments anybody made, and are not saved. So are comments that could not be saved, once saving works again, and the newest 200 again for a new Hindsight at another address.
+
+- While the plugin or **Auto-retain Issue Comments** is switched off, nothing is saved, and what was written then is not saved later.
+- While only **Memory** is switched off, the plugin still saves new comments. To stop that too, switch **Auto-retain Issue Comments** off.
+- A comment is left out, with a line in the log, when Hindsight refuses its content, or when it failed three times while other saves succeeded.
+- A comment that failed three times is tried at most once an hour until another save succeeds.
+
+### What it costs
+
+Hindsight calls an AI for each comment it saves, and again for its own work on what it saved. Its app's AI key pays for that. The comments from before count too: up to 200 for each organization.
+
+### An app that exists already
+
+An app gets new code only when you fetch it. In the code editor's terminal, in the app's folder:
+
+```bash
+git pull
+```
+
+Then restart the app. If git says there is no remote to pull from, add this repository first: `git remote add origin <address>`, then `git pull origin main`.
 
 ## Creating it from another program
 
@@ -72,3 +148,5 @@ DevPanel runs `.devpanel/custom_package_installer.sh` each time the container st
 
 - `scripts/front.js` answers on the app's address. It passes visitors on to Paperclip, or shows a page that says what is going on while Paperclip is not up.
 - `scripts/start.sh` installs Paperclip when needed and runs it on the next port. It connects to PostgreSQL with encryption, which DevPanel's database servers require; set `PGSSLMODE=disable` for a server without it.
+
+An app that has, or had, the two memory values also gets `scripts/memory.sh`. It waits for Paperclip to be installed, then runs `scripts/memory.js`, which looks after the memory for as long as the app runs, and runs it again if it stops.
