@@ -47,7 +47,7 @@ function paperclipDb(sql) {
         configs: await sql`select plugin_id, company_id, config_json from plugin_config`,
         connections: await sql`select id, company_id, transport, status, enabled, agent_instructions, config, credential_secret_refs
           from tool_connections where transport in ('mcp_remote', 'plugin') order by created_at`,
-        secrets: await sql`select id, company_id, name, latest_version from company_secrets where deleted_at is null`,
+        secrets: await sql`select id, company_id, name, latest_version, status from company_secrets where deleted_at is null`,
         // The connections that give agents tools, through the list that "finish" keeps for each.
         allowed: (await sql`select e.connection_id from tool_profile_entries e join tool_profiles p on p.id = e.profile_id
           where e.effect = 'include' and p.profile_key = 'app:' || e.connection_id`).map((e) => e.connection_id),
@@ -321,8 +321,15 @@ function setup({ db, url, token, port, file, log = console.log, every = 30000, c
       return;
     }
     org.secret = secret.id;
-    const stale = [...new Set([secret, ...live.map((c) => byId(secretId(c)))])]
-      .filter((s) => s && org.written?.[s.id] !== mark(s.latest_version));
+    const used = [...new Set([secret, ...live.map((c) => byId(secretId(c)))])].filter(Boolean);
+    // Paperclip refuses to delete a secret that a connection signs in with, but lets its owner disable or archive it,
+    // and then no agent gets at the memory.
+    const shut = used.filter((s) => s.status !== 'active');
+    for (const s of shut) {
+      step(`switch the secret ${s.id} of ${company} on again`, () => paperclip('PATCH', `/secrets/${s.id}`, { status: 'active' }));
+    }
+    if (shut.length) return;
+    const stale = used.filter((s) => org.written?.[s.id] !== mark(s.latest_version));
     for (const s of stale) {
       step(`store the token for ${company} in the secret ${s.id}`, async () => {
         written(s.id, (await paperclip('POST', `/secrets/${s.id}/rotate`, { value: token })).latestVersion);
