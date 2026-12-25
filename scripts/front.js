@@ -5,6 +5,7 @@ const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const memory = require('./memory-state.js');
+const enter = require('./enter.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const target = { host: '127.0.0.1', port: PORT + 1 };
@@ -93,11 +94,11 @@ function health(req, res) {
   res.on('close', () => up.destroy());
 }
 
-// 503 tells monitors that the app is not up yet.
-function sendNotice(res, [title, text] = notice(), status = 503) {
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '5', 'Cache-Control': 'no-store' });
+// 503 tells monitors that the app is not up yet. "again": the page asks its address again by itself.
+function sendNotice(res, [title, text] = notice(), status = 503, again = true) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', ...(again && { 'Retry-After': '5' }), 'Cache-Control': 'no-store' });
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<meta http-equiv="refresh" content="10"><title>${title}</title>
+${again ? '<meta http-equiv="refresh" content="10">' : ''}<title>${title}</title>
 <style>body{font:18px/1.5 system-ui,sans-serif;max-width:34rem;margin:18vh auto;padding:0 1.5rem;color:#1c2430;background:#fff}h1{font-size:1.6rem}
 @media(prefers-color-scheme:dark){body{color:#e8ecf2;background:#14181f}}</style>
 <h1>${title}</h1><p>${text}</p></html>`);
@@ -114,7 +115,11 @@ function pass(req, res) {
   req.pipe(up);
 }
 
+// StackRun's way in, for an app made with an owner token.
+const entered = enter.front({ target, limit: healthLimit, notice: sendNotice });
+
 const server = http.createServer((req, res) => {
+  if (entered(req, res)) return undefined;
   // Paperclip takes this path in any case and with a slash at its end.
   if (req.method === 'GET' && /^\/api\/health\/?(\?|$)/i.test(req.url)) return health(req, res);
   const opensHome = req.method === 'GET' && /^\/(\?|$)/.test(req.url) && /text\/html/.test(req.headers.accept);
