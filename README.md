@@ -131,6 +131,8 @@ A program that creates the app can hand over the owner link itself, so that nobo
 
 It can also let the person in without a password, which is what StackRun does: it sends the browser to `https://<the app's address>/_stackrun/enter?t=<ticket>`. The ticket holds the token and the person's email, sealed with the token's SHA-256, and works once, within a minute (`seal` in `scripts/enter.js` makes one). The first time the app registers the person and makes them the owner, later it signs them in again, also on another browser. The password it gives them is made from the token; if they change it, they get Paperclip's own sign-in. A ticket that is not good gets a page that says to open the app from StackRun, and `.logs/paperclip.log` says why, on a line with `[starter] enter:`.
 
+Once somebody has come in that way, Paperclip's pages have a thin bar at the top with the minutes left and a link back to the page given in the ticket; a visitor who is not signed in reads there to open it from StackRun. At zero, and when the app has stopped answering, the page goes to that address by itself. `scripts/bar.js` is the bar; it names what Paperclip pins to the top of the window, so look at it in a phone and a wide window after a new version of Paperclip. `https://<the app's address>/_stackrun/state` answers `{"left": <seconds>, "page": "<address>"}`, both `null` before the first ticket; an app without this way in answers with Paperclip's own page there.
+
 To know when to open it, ask `https://<the app's address>/api/health` and read `ownerInvite` in the JSON answer:
 
 | `ownerInvite` | Meaning |
