@@ -62,6 +62,7 @@ const complete = (d) => typeof d.e === 'string' && d.e.includes('@') && Number.i
   && typeof d.n === 'string' && d.n !== '' && typeof d.p === 'string' && isPage(d.p);
 
 const REFUSED = ['Open your Paperclip from StackRun', 'This link works once, for about a minute. Go back to the page where you started your Paperclip and open it from there.'];
+const escaped = (value) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---- what is kept over a restart
 
@@ -148,9 +149,13 @@ function front({ target, limit, notice }) {
       return false;
     }
   }
-  const refuse = (res, why) => {
+  // data: only what a ticket sealed for this app and with its owner token says. The way back is its page, else the one
+  // the last good ticket gave.
+  const refuse = (res, why, data) => {
     log(`refused: ${why}`);
-    notice(res, REFUSED, 403, false);
+    const page = typeof data?.p === 'string' && isPage(data.p) ? data.p : kept()?.page;
+    const [title, text] = REFUSED;
+    notice(res, [title, page ? `${text}</p><p><a style="color:inherit" href="${escaped(page)}">Back to StackRun</a>` : text], 403, false);
   };
   const send = (res, location, cookies) => {
     res.writeHead(303, { Location: location, 'Cache-Control': 'no-store', ...(cookies && { 'Set-Cookie': cookies }) });
@@ -231,7 +236,7 @@ function front({ target, limit, notice }) {
 
   async function enter(req, res, data) {
     // Looked at here, one at a time: the same ticket may have come twice at once.
-    if (used.has(data.n)) return refuse(res, 'used before');
+    if (used.has(data.n)) return refuse(res, 'used before', data);
     let result = 'wait';
     try {
       const health = await ask(req.headers, '/api/health');
@@ -276,12 +281,12 @@ function front({ target, limit, notice }) {
     if (!/^v1\.[\w-]{40,4000}$/.test(ticket)) refuse(res, 'not a ticket');
     else if (!(data = open(hash, ticket))) refuse(res, 'not sealed for this app');
     else if (typeof data.t !== 'string' || sha(data.t) !== hash) refuse(res, 'another owner token');
-    else if (!complete(data)) refuse(res, 'something is missing in it');
-    else if (now - data.i > LIFE + CLOCKS) refuse(res, 'too old');
-    else if (data.i - now > CLOCKS) refuse(res, 'from the future');
+    else if (!complete(data)) refuse(res, 'something is missing in it', data);
+    else if (now - data.i > LIFE + CLOCKS) refuse(res, 'too old', data);
+    else if (data.i - now > CLOCKS) refuse(res, 'from the future', data);
     // Nothing from before a restart is taken, whether or not it was used.
-    else if (data.i < started) refuse(res, 'made before the front started');
-    else if (data.i <= unknown) refuse(res, 'what was used before is not known');
+    else if (data.i < started) refuse(res, 'made before the front started', data);
+    else if (data.i <= unknown) refuse(res, 'what was used before is not known', data);
     else {
       // One at a time, so that two tickets make one owner.
       queue = queue.then(() => enter(req, res, data)).catch((error) => {
