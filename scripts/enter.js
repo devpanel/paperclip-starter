@@ -2,7 +2,8 @@
 // The way in from StackRun, without a password: GET /_stackrun/enter?t=<ticket>, and the bar that leads back there:
 // GET /_stackrun/state and /_stackrun/bar.js. Only for an app made with an owner token. StackRun has the token, the app
 // only its SHA-256, so the app's own settings are not enough to make a ticket: the token itself has to be inside.
-// Nothing of a ticket, an email or a password is ever logged.
+// No line the starter logs holds anything of a ticket, an email or a password. Paperclip's own log is not ours: it names
+// the email of a request it refuses.
 const crypto = require('crypto');
 const fs = require('fs');
 const http = require('http');
@@ -14,6 +15,8 @@ const CLOCKS = 60000;
 
 // What the last good ticket said, for the bar. An app nobody entered with a ticket has no such file, and no bar.
 const KEPT = '.paperclip/entered.json';
+// The random values of the tickets used, so that a restart of the front does not forget them.
+const USED = '.paperclip/used.json';
 const BAR = fs.readFileSync(path.join(__dirname, 'bar.js'));
 const LINE = Buffer.from('<script src="/_stackrun/bar.js" defer></script>\n');
 
@@ -60,6 +63,26 @@ const complete = (d) => typeof d.e === 'string' && d.e.includes('@') && Number.i
 
 const REFUSED = ['Open your Paperclip from StackRun', 'This link works once, for about a minute. Go back to the page where you started your Paperclip and open it from there.'];
 
+// ---- what is kept over a restart
+
+// Written whole beside the file and renamed over it, so that no half a file is ever read.
+function save(file, value) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(`${file}.new`, JSON.stringify(value), { mode: 0o600 });
+  fs.renameSync(`${file}.new`, file);
+}
+
+// { not, used }: tickets made up to "not" are refused, and used holds [random value, until when it matters]. No file
+// means that none was used; null, that there is one and it cannot be read.
+function readUsed() {
+  try {
+    const { not, used } = JSON.parse(fs.readFileSync(USED, 'utf8'));
+    return Number.isFinite(not) ? { not, used: new Map(used) } : null;
+  } catch (error) {
+    return error.code === 'ENOENT' ? { not: 0, used: new Map() } : null;
+  }
+}
+
 // ---- the bar
 
 function kept() {
@@ -104,10 +127,27 @@ function front({ target, limit, notice }) {
   const address = process.env.PAPERCLIP_PUBLIC_URL || `https://${process.env.DP_HOSTNAME}`;
   const started = Date.now();
   // The random value of each ticket used, until that ticket is too old to be taken anyway.
-  const used = new Map();
+  const saved = readUsed();
+  const used = saved ? saved.used : new Map();
+  // When the list cannot be read, any ticket that was made before now could be a used one. A used one is from CLOCKS
+  // after this start at the latest, so up to then none is taken: two minutes at most for whoever's clock is behind.
+  const unknown = saved ? saved.not : started + CLOCKS;
   let queue = Promise.resolve();
 
   const log = (line) => console.log(`[starter] enter: ${line}`);
+  if (!saved) log('which tickets were used cannot be read');
+  // False when the list could not be written.
+  function keepUsed() {
+    const now = Date.now();
+    for (const [n, until] of used) if (now > until) used.delete(n);
+    try {
+      save(USED, { not: unknown, used: [...used] });
+      return true;
+    } catch (error) {
+      log(`could not keep which tickets were used: ${error.code || error.name}`);
+      return false;
+    }
+  }
   const refuse = (res, why) => {
     log(`refused: ${why}`);
     notice(res, REFUSED, 403, false);
@@ -150,15 +190,19 @@ function front({ target, limit, notice }) {
   async function signIn(visitor, { t, e }, hasOwner) {
     const account = { email: e, password: password(t) };
     let session;
+    let registered = false;
     if (!hasOwner) {
       const made = await ask(visitor, '/api/auth/sign-up/email', { name: e.split('@')[0] || 'Owner', ...account });
       if (made.good) session = made;
       else log(`no sign-up: ${reason(made)}`);
+      registered = /^USER_ALREADY_EXISTS/.test(made.json?.code);
     }
     // There is an owner, or an earlier try got as far as registering.
     if (!session) session = await ask(visitor, '/api/auth/sign-in/email', account);
     if (!session.good || !session.cookies) {
       log(`Paperclip refused the sign-in: ${reason(session)}`);
+      // Our password does not open it and there is no owner: it is not this way in that registered it.
+      if (registered && session.status === 401) log('no owner yet, and somebody else registered this email first');
       return 'own';
     }
     if (!hasOwner) {
@@ -179,9 +223,7 @@ function front({ target, limit, notice }) {
   // For the bar: kept over a restart.
   function keep({ z, p }) {
     try {
-      fs.mkdirSync('.paperclip', { recursive: true });
-      fs.writeFileSync(`${KEPT}.new`, JSON.stringify({ end: z, page: p }), { mode: 0o600 });
-      fs.renameSync(`${KEPT}.new`, KEPT);
+      save(KEPT, { end: z, page: p });
     } catch (error) {
       log(`could not keep the end of the hour: ${error.code || error.name}`);
     }
@@ -195,15 +237,17 @@ function front({ target, limit, notice }) {
       const health = await ask(req.headers, '/api/health');
       const state = health.status === 200 && health.json?.bootstrapStatus;
       if (state === 'ready' || state === 'bootstrap_pending') {
+        // Noted before anything is opened. Without the note a restart still refuses a ticket made before now, as
+        // made before the front started; one from a clock ahead of ours waits until its time has come.
         used.set(data.n, data.i + LIFE + CLOCKS);
-        result = await signIn(req.headers, data, state === 'ready');
+        if (keepUsed() || data.i < Date.now()) result = await signIn(req.headers, data, state === 'ready');
       }
     } catch (error) {
       log(`Paperclip did not answer: ${error.code || error.message}`);
     }
     if (result === 'wait') {
       // Nothing was opened, so the ticket is still good: the waiting page asks this address again by itself.
-      used.delete(data.n);
+      if (used.delete(data.n)) keepUsed();
       return notice(res);
     }
     keep(data);
@@ -228,7 +272,6 @@ function front({ target, limit, notice }) {
     }
     const ticket = new URLSearchParams(req.url.slice(req.url.indexOf('?') + 1)).get('t') || '';
     const now = Date.now();
-    for (const [n, until] of used) if (now > until) used.delete(n);
     let data;
     if (!/^v1\.[\w-]{40,4000}$/.test(ticket)) refuse(res, 'not a ticket');
     else if (!(data = open(hash, ticket))) refuse(res, 'not sealed for this app');
@@ -236,8 +279,9 @@ function front({ target, limit, notice }) {
     else if (!complete(data)) refuse(res, 'something is missing in it');
     else if (now - data.i > LIFE + CLOCKS) refuse(res, 'too old');
     else if (data.i - now > CLOCKS) refuse(res, 'from the future');
-    // What was used before a restart is forgotten, so nothing from before it is taken.
+    // Nothing from before a restart is taken, whether or not it was used.
     else if (data.i < started) refuse(res, 'made before the front started');
+    else if (data.i <= unknown) refuse(res, 'what was used before is not known');
     else {
       // One at a time, so that two tickets make one owner.
       queue = queue.then(() => enter(req, res, data)).catch((error) => {

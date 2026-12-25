@@ -10,7 +10,12 @@
   // restart of its front, and with EVERY still under a minute.
   const AGAIN = 5000;
   const GONE = 20000;
+  // How long one look may take. Chosen, not measured: the front answers the look itself, so only an app that is
+  // stopped or cut off takes this long, and three such looks in a row still end within a minute of the stop.
   const WAIT = 8000;
+  // When the minutes change colour and say what happens then. Chosen: time enough to finish what one is writing before
+  // the pause, and short enough that the warning is not there for much of the hour.
+  const SOON = 300000;
 
   // Room for the bar. Paperclip is not ours to change, so this names what it pins to the top or sizes to the window.
   // The body keeps scrolling the document, which Paperclip's phone pages count on. No transform anywhere: its menus
@@ -129,8 +134,9 @@ a:focus-visible { outline: 2px solid #8ab4ff; outline-offset: -2px; }
     if (left <= 0) return leave();
     if (signedIn !== null) {
       time.hidden = !signedIn;
-      time.textContent = `${Math.ceil(left / 60000)} min left`;
-      time.className = left <= 300000 ? 'soon' : '';
+      const soon = left <= SOON;
+      time.textContent = `Trial: ${Math.ceil(left / 60000)} min left${soon ? ', then it pauses' : ''}`;
+      time.className = soon ? 'soon' : '';
       link.textContent = signedIn ? 'Back to StackRun' : 'Started this on StackRun? Open it from there';
       link.href = page;
       link.hidden = false;
