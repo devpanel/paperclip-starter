@@ -132,15 +132,14 @@ a:focus-visible { outline: 2px solid #8ab4ff; outline-offset: -2px; }
     if (gone || end === null) return;
     const left = end - performance.now();
     if (left <= 0) return leave();
-    if (signedIn !== null) {
-      time.hidden = !signedIn;
-      const soon = left <= SOON;
-      time.textContent = `Trial: ${Math.ceil(left / 60000)} min left${soon ? ', then it pauses' : ''}`;
-      time.className = soon ? 'soon' : '';
-      link.textContent = signedIn ? 'Back to StackRun' : 'Started this on StackRun? Open it from there';
-      link.href = page;
-      link.hidden = false;
-    }
+    // Whose time it is comes from Paperclip a moment later, or never: the way back does not wait for it.
+    time.hidden = !signedIn;
+    const soon = left <= SOON;
+    time.textContent = `Trial: ${Math.ceil(left / 60000)} min left${soon ? ', then it pauses' : ''}`;
+    time.className = soon ? 'soon' : '';
+    link.textContent = signedIn === false ? 'Started this on StackRun? Open it from there' : 'Back to StackRun';
+    link.href = page;
+    link.hidden = false;
     // Again when the number changes.
     tick = setTimeout(show, left % 60000 || 60000);
   };
@@ -158,6 +157,7 @@ a:focus-visible { outline: 2px solid #8ab4ff; outline-offset: -2px; }
       page = state.page;
       end = performance.now() + state.left * 1000;
       if (state.left > 0) {
+        show();
         // Paperclip's own word on who is here. When it says neither, the last answer stays.
         try {
           const session = await ask('/api/auth/get-session');

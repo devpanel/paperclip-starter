@@ -62,6 +62,7 @@ const complete = (d) => typeof d.e === 'string' && d.e.includes('@') && Number.i
   && typeof d.n === 'string' && d.n !== '' && typeof d.p === 'string' && isPage(d.p);
 
 const REFUSED = ['Open your Paperclip from StackRun', 'This link works once, for about a minute. Go back to the page where you started your Paperclip and open it from there.'];
+const OPENING = ['Opening your Paperclip', 'It is almost ready. This page opens it by itself.'];
 const escaped = (value) => value.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 // ---- what is kept over a restart
@@ -238,10 +239,12 @@ function front({ target, limit, notice }) {
     // Looked at here, one at a time: the same ticket may have come twice at once.
     if (used.has(data.n)) return refuse(res, 'used before', data);
     let result = 'wait';
+    let up = false;
     try {
       const health = await ask(req.headers, '/api/health');
       const state = health.status === 200 && health.json?.bootstrapStatus;
       if (state === 'ready' || state === 'bootstrap_pending') {
+        up = true;
         // Noted before anything is opened. Without the note a restart still refuses a ticket made before now, as
         // made before the front started; one from a clock ahead of ours waits until its time has come.
         used.set(data.n, data.i + LIFE + CLOCKS);
@@ -253,7 +256,7 @@ function front({ target, limit, notice }) {
     if (result === 'wait') {
       // Nothing was opened, so the ticket is still good: the waiting page asks this address again by itself.
       if (used.delete(data.n)) keepUsed();
-      return notice(res);
+      return notice(res, up ? OPENING : undefined);
     }
     keep(data);
     return result === 'own' ? send(res, '/auth') : send(res, '/', result);
