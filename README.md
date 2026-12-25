@@ -70,7 +70,7 @@ These stay as you leave them, also after a restart and an update:
 - **Auto-retain Issue Comments** switched off in the plugin's settings, and the plugin's other settings;
 - the plugin uninstalled.
 
-These are put back within a minute: the address and the token in the plugin and in the connections, one memory for each organization (**Bank Granularity**), that the secret **Hindsight token** is switched on, and that Hindsight offers agents `recall` and `retain` only, never the tools that delete.
+These are put back within a minute: the address and the token in the plugin and in the connections, one memory for each organization (**Bank Granularity**), that the secret **Memory** signs in with is switched on (**Hindsight token**, unless you had connected it by hand before), and that Hindsight offers agents `recall` and `retain` only, never the tools that delete.
 
 A newer copy of this starter upgrades the plugin, and replaces the instruction if you did not edit it.
 
@@ -95,7 +95,7 @@ With more than one organization, Paperclip itself writes `startup config deliver
 | `setting up` | Wait a minute or two. If it stays, read the log |
 | `failing: address or token missing` | The app lost one of the two values. Give it the set again. Memory goes on meanwhile |
 | `failing: not checked for 15 minutes` | The part that sets up memory is not running. Restart the app, then read the log |
-| `failing: Paperclip refused the setup` | Read the log. One cause: your organization already used both names, **Memory** and **Memory (Hindsight)**, for connections of its own. Paperclip keeps both names also after you delete or rename those connections, so the setup cannot make a memory in that organization. The other organizations' memory goes on working, but `/api/health` says this until that organization is archived |
+| `failing: Paperclip refused the setup` | Read the log. One cause: your organization already used both names, **Memory** and **Memory (Hindsight)**, for connections of its own. Paperclip keeps both names also after you delete or rename those connections, so the setup cannot make a memory in that organization. The other organizations' memory goes on working, but `/api/health` says this until that organization is archived. The other cause: the Hindsight answers the setup, but Paperclip cannot use the **Memory** connection. The log then has a line like `could not have Paperclip check the connection <id> of <organization> again: Paperclip: POST /api/tool-connections/<id>/health-check -> 502 Remote app returned HTTP 401`, ending in Paperclip's own reason. It is tried again, at most five minutes apart |
 | `failing: plugin not running` | Restart the app, then read the log |
 | `failing: not reachable` | The Hindsight does not answer. Check that its app runs and that the address is right |
 | `failing: token refused` | The token is not this Hindsight's. Correct it in the set and press **Apply Configuration** |
