@@ -5,6 +5,7 @@ const fs = require('fs');
 const http = require('http');
 const net = require('net');
 const memory = require('./memory-state.js');
+const enter = require('./enter.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const target = { host: '127.0.0.1', port: PORT + 1 };
@@ -61,15 +62,28 @@ function ownerInvite(health) {
 // ask this too and a busy small app may answer late. HEALTH_LIMIT only exists so tests can use a small number.
 const healthLimit = /^[1-9]\d{0,5}$/.test(process.env.HEALTH_LIMIT) ? Number(process.env.HEALTH_LIMIT) : 20000;
 
+// The request as sent on when its answer is changed here: that has to come whole and not compressed, never as
+// "304, you have it already".
+function whole(headers) {
+  const sent = { ...headers, 'accept-encoding': 'identity' };
+  delete sent['if-none-match'];
+  delete sent['if-modified-since'];
+  delete sent.range;
+  return sent;
+}
+
+// Paperclip's headers with another body: rawHeaders is name, value, name, value, so the pairs that described the old
+// body are dropped.
+function rewritten(rawHeaders, body) {
+  const old = /^(content-length|content-encoding|transfer-encoding|etag|last-modified)$/i;
+  return [...rawHeaders.filter((_, i) => !old.test(rawHeaders[i - (i % 2)])), 'Content-Length', String(body.length)];
+}
+
 // Paperclip's health answer with ownerInvite and the state of the memory added. Anything but a 200 with a JSON object goes on as it came.
 function health(req, res) {
-  // The body is changed here, so it has to come whole and not compressed, never as "304, you have it already".
-  const headers = { ...req.headers, 'accept-encoding': 'identity' };
-  delete headers['if-none-match'];
-  delete headers['if-modified-since'];
   // A limit reached halfway fails both the request and the answer: the notice is sent once.
   const fail = () => { if (!res.headersSent) sendNotice(res); };
-  const up = http.get({ ...target, path: req.url, headers, signal: AbortSignal.timeout(healthLimit) }, (answer) => {
+  const up = http.get({ ...target, path: req.url, headers: whole(req.headers), signal: AbortSignal.timeout(healthLimit) }, (answer) => {
     const parts = [];
     answer.on('data', (part) => parts.push(part));
     answer.on('error', fail);
@@ -80,10 +94,7 @@ function health(req, res) {
       try { json = JSON.parse(body); } catch { /* not JSON */ }
       if (answer.statusCode === 200 && json && typeof json === 'object' && !Array.isArray(json)) {
         body = Buffer.from(JSON.stringify({ ...json, ownerInvite: ownerInvite(json), ...memory.answer('.memory.json') }));
-        // rawHeaders is name, value, name, value: drop the pairs that described the old body.
-        const old = /^(content-length|content-encoding|transfer-encoding|etag|last-modified)$/i;
-        head = head.filter((_, i) => !old.test(head[i - (i % 2)]));
-        head.push('Content-Length', String(body.length));
+        head = rewritten(head, body);
       }
       res.writeHead(answer.statusCode, answer.statusMessage, head);
       res.end(body);
@@ -93,18 +104,33 @@ function health(req, res) {
   res.on('close', () => up.destroy());
 }
 
-// 503 tells monitors that the app is not up yet.
-function sendNotice(res, [title, text] = notice(), status = 503) {
-  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', 'Retry-After': '5', 'Cache-Control': 'no-store' });
+// 503 tells monitors that the app is not up yet. "again": the page asks its address again by itself.
+function sendNotice(res, [title, text] = notice(), status = 503, again = true) {
+  res.writeHead(status, { 'Content-Type': 'text/html; charset=utf-8', ...(again && { 'Retry-After': '5' }), 'Cache-Control': 'no-store' });
   res.end(`<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<meta http-equiv="refresh" content="10"><title>${title}</title>
+${again ? '<meta http-equiv="refresh" content="10">' : ''}<title>${title}</title>
 <style>body{font:18px/1.5 system-ui,sans-serif;max-width:34rem;margin:18vh auto;padding:0 1.5rem;color:#1c2430;background:#fff}h1{font-size:1.6rem}
 @media(prefers-color-scheme:dark){body{color:#e8ecf2;background:#14181f}}</style>
 <h1>${title}</h1><p>${text}</p></html>`);
 }
 
+// Everything goes on as it came, but a page somebody opens in an app entered from StackRun: it gets the bar.
 function pass(req, res) {
-  const up = http.request({ ...target, method: req.method, path: req.url, headers: req.headers }, (answer) => {
+  const opened = entered.opensPage(req);
+  const up = http.request({ ...target, method: req.method, path: req.url, headers: opened ? whole(req.headers) : req.headers }, (answer) => {
+    const { headers } = answer;
+    if (opened && answer.statusCode === 200 && /^text\/html/i.test(headers['content-type']) && !headers['content-disposition']
+      && /^(identity)?$/i.test(headers['content-encoding'] || '')) {
+      const parts = [];
+      answer.on('data', (part) => parts.push(part));
+      answer.on('error', () => res.destroy());
+      answer.on('end', () => {
+        const body = entered.putBar(Buffer.concat(parts));
+        res.writeHead(answer.statusCode, answer.statusMessage, rewritten(answer.rawHeaders, body));
+        res.end(body);
+      });
+      return;
+    }
     res.writeHead(answer.statusCode, answer.statusMessage, answer.rawHeaders);
     answer.pipe(res);
     answer.on('error', () => res.destroy());
@@ -114,7 +140,11 @@ function pass(req, res) {
   req.pipe(up);
 }
 
+// StackRun's way in, for an app made with an owner token.
+const entered = enter.front({ target, limit: healthLimit, notice: sendNotice });
+
 const server = http.createServer((req, res) => {
+  if (entered(req, res)) return undefined;
   // Paperclip takes this path in any case and with a slash at its end.
   if (req.method === 'GET' && /^\/api\/health\/?(\?|$)/i.test(req.url)) return health(req, res);
   const opensHome = req.method === 'GET' && /^\/(\?|$)/.test(req.url) && /text\/html/.test(req.headers.accept);
