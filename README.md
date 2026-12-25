@@ -70,7 +70,7 @@ These stay as you leave them, also after a restart and an update:
 - **Auto-retain Issue Comments** switched off in the plugin's settings, and the plugin's other settings;
 - the plugin uninstalled.
 
-These are put back within a minute: the address and the token in the plugin and in the connections, one memory for each organization (**Bank Granularity**), and that Hindsight offers agents `recall` and `retain` only, never the tools that delete.
+These are put back within a minute: the address and the token in the plugin and in the connections, one memory for each organization (**Bank Granularity**), that the secret **Hindsight token** is switched on, and that Hindsight offers agents `recall` and `retain` only, never the tools that delete.
 
 A newer copy of this starter upgrades the plugin, and replaces the instruction if you did not edit it.
 
