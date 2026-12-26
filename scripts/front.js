@@ -6,6 +6,8 @@ const http = require('http');
 const net = require('net');
 const memory = require('./memory-state.js');
 const enter = require('./enter.js');
+const neighbour = require('./neighbour.js');
+const { NEWS } = require('./ai-key.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const target = { host: '127.0.0.1', port: PORT + 1 };
@@ -114,11 +116,16 @@ ${again ? '<meta http-equiv="refresh" content="10">' : ''}<title>${title}</title
 <h1>${title}</h1><p>${text}</p></html>`);
 }
 
+// scripts/ai-key.js has something to do when somebody has made or changed an organization or an agent.
+const STAFF = /^(POST \/api\/companies(\/[^/]+\/(agents|agent-hires))?|PATCH \/api\/agents\/[^/]+)\/?(\?|$)/i;
+const changesStaff = (req) => STAFF.test(`${req.method} ${req.url}`);
+
 // Everything goes on as it came, but a page somebody opens in an app entered from StackRun: it gets the way back.
 function pass(req, res) {
   const opened = entered.opensPage(req);
   const up = http.request({ ...target, method: req.method, path: req.url, headers: opened ? whole(req.headers) : req.headers }, (answer) => {
     const { headers } = answer;
+    if (process.env.DP_AI_VIRTUAL_KEY && answer.statusCode < 300 && changesStaff(req)) fs.writeFile(NEWS, '', () => {});
     if (opened && answer.statusCode === 200 && /^text\/html/i.test(headers['content-type']) && !headers['content-disposition']
       && /^(identity)?$/i.test(headers['content-encoding'] || '')) {
       const parts = [];
@@ -143,7 +150,11 @@ function pass(req, res) {
 // StackRun's way in, for an app made with an owner token.
 const entered = enter.front({ target, limit: healthLimit, notice: sendNotice });
 
+const beside = neighbour.front();
+
 const server = http.createServer((req, res) => {
+  // First: a path that leaves the neighbour's two parts reaches nothing else either.
+  if (beside.request(req, res)) return undefined;
   if (entered(req, res)) return undefined;
   // Paperclip takes this path in any case and with a slash at its end.
   if (req.method === 'GET' && /^\/api\/health\/?(\?|$)/i.test(req.url)) return health(req, res);
@@ -154,6 +165,7 @@ const server = http.createServer((req, res) => {
 
 // WebSockets: send the request on as it came and join the two connections.
 server.on('upgrade', (req, socket, head) => {
+  if (beside.upgrade(req, socket)) return;
   const up = net.connect(target, () => {
     let lines = `${req.method} ${req.url} HTTP/1.1\r\n`;
     for (let i = 0; i < req.rawHeaders.length; i += 2) lines += `${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}\r\n`;

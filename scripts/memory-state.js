@@ -36,10 +36,14 @@ function answer(file) {
 }
 
 // The two values as somebody typed them, read in one way everywhere: spaces and line ends around a value are not part
-// of it, and "off" is a word, in any letters, not an address.
+// of it, "off" is a word, in any letters, not an address, and an address without its https:// gets it.
 function values(url, token) {
   const plain = (value) => String(value || '').trim();
-  return { url: /^off$/i.test(plain(url)) ? 'off' : plain(url), token: plain(token) };
+  // "https:/host" and "https//host" are slips too.
+  let address = plain(url).replace(/^(https?)[:/]+/i, '$1://').replace(/^\/+/, '');
+  if (/^off$/i.test(address)) address = 'off';
+  else if (address && !/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) address = `https://${address}`;
+  return { url: address, token: plain(token) };
 }
 
 // Run by memory.sh before memory.js. A script that dies before its first write would leave no file, or an old "off",

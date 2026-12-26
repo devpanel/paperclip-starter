@@ -2,6 +2,7 @@
 set -e
 cd "$APP_ROOT"
 . scripts/env.sh
+. scripts/run-lib.sh
 if [ -z "$DATABASE_URL" ]; then
   echo "[starter] PostgreSQL is off for this app: create it again with \"Use multiple databases\" on"
   sleep 60; exit 1
@@ -29,5 +30,15 @@ fi
 export PORT=$PAPERCLIP_PORT
 # Agents' commands get Paperclip's environment: the memory's token is only for scripts/memory.js.
 unset PAPERCLIP_MEMORY_URL PAPERCLIP_MEMORY_TOKEN
+# Paperclip hires no Claude agent while it finds no "claude" command. Its own packages bring the program, but no command.
+if ! command -v claude > /dev/null && [ ! -e node_modules/.bin/claude ]; then
+  for program in node_modules/@anthropic-ai/claude-agent-sdk-linux-*/claude; do
+    [ -x "$program" ] && ln -sf "../../$program" node_modules/.bin/claude && break
+  done
+fi
+# For agents that nobody gave a connection. Those with one, scripts/ai-key.js's too, have these three blanked by Paperclip.
+if uses_app_key; then
+  export ANTHROPIC_BASE_URL="$DP_AI_BASE_URL" ANTHROPIC_AUTH_TOKEN="$DP_AI_VIRTUAL_KEY" ANTHROPIC_MODEL=claude-haiku-5-5
+fi
 [ -f "$PAPERCLIP_HOME/instances/default/config.json" ] || exec npx paperclipai onboard --yes --bind lan --no-install-service
 exec npx paperclipai run
