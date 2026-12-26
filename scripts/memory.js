@@ -10,6 +10,7 @@ const crypto = require('crypto');
 const fs = require('fs');
 const { STATE, CHECK_EVERY, values } = require('./memory-state.js');
 const { commentStore, failure } = require('./memory-comments.js');
+const ownerKeys = require('./owner-key.js');
 
 const PLUGIN = 'paperclip-plugin-hindsight';
 const PACKAGE = { packageName: '@vectorize-io/hindsight-paperclip', version: '0.4.2' };
@@ -62,10 +63,7 @@ function paperclipDb(sql) {
       order by c.created_at desc`,
     comment: async (id) => (await sql`select c.id, c.issue_id, c.body, coalesce(c.author_agent_id, i.assignee_agent_id) as agent_id
       from issue_comments c join issues i on i.id = c.issue_id where c.id = ${id} and c.deleted_at is null`)[0],
-    addKey: (userId, hash) => sql`insert into board_api_keys (user_id, name, key_hash, expires_at)
-      values (${userId}, ${KEY_NAME}, ${hash}, now() + interval '10 minutes')`,
-    // By name, so that the key of a run that was killed goes too.
-    removeKeys: () => sql`delete from board_api_keys where name = ${KEY_NAME}`,
+    ...ownerKeys(sql, KEY_NAME),
   };
 }
 

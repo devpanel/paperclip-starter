@@ -10,6 +10,9 @@ bash scripts/owner-link.sh &
 if [ -n "$PAPERCLIP_MEMORY_URL$PAPERCLIP_MEMORY_TOKEN" ] || [ -f .memory.json ]; then
   (while true; do bash scripts/memory.sh; echo "[starter] the memory setup stopped, again in 30 s"; sleep 30; done) &
 fi
+if uses_app_key; then
+  (while true; do bash scripts/ai-key.sh; echo "[starter] the AI key's setup stopped, again in 30 s"; sleep 30; done) &
+fi
 # Paperclip can run for weeks without a restart, so the log is also kept small while it runs.
 (while true; do sleep 300; trim_log .logs/paperclip.log; done) &
 stops=0

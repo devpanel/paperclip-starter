@@ -1,5 +1,10 @@
 #!/bin/bash
-# Helpers for run.sh. RETRY_* and LOG_* only exist so tests can use small numbers; the defaults are what runs.
+# Helpers for run.sh and start.sh. RETRY_* and LOG_* only exist so tests can use small numbers; the defaults are what runs.
+
+# Whether Claude works on the key DevPanel made for the app: not when the app's settings say anything about Claude.
+uses_app_key() {
+  [ -n "$DP_AI_VIRTUAL_KEY" ] && [ -n "$DP_AI_BASE_URL" ] && [ -z "$ANTHROPIC_API_KEY$ANTHROPIC_AUTH_TOKEN$ANTHROPIC_BASE_URL$ANTHROPIC_MODEL$CLAUDE_CODE_OAUTH_TOKEN$CLAUDE_CODE_USE_BEDROCK$CLAUDE_CODE_USE_VERTEX" ]
+}
 
 # Seconds to wait after the Nth quick stop in a row: 10, 20, 40 ... up to 300.
 retry_wait() {
