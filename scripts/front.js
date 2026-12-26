@@ -7,6 +7,7 @@ const net = require('net');
 const memory = require('./memory-state.js');
 const enter = require('./enter.js');
 const neighbour = require('./neighbour.js');
+const { NEWS } = require('./ai-key.js');
 
 const PORT = Number(process.env.PORT) || 3000;
 const target = { host: '127.0.0.1', port: PORT + 1 };
@@ -115,11 +116,16 @@ ${again ? '<meta http-equiv="refresh" content="10">' : ''}<title>${title}</title
 <h1>${title}</h1><p>${text}</p></html>`);
 }
 
+// scripts/ai-key.js has something to do when somebody has made or changed an organization or an agent.
+const STAFF = /^(POST \/api\/companies(\/[^/]+\/(agents|agent-hires))?|PATCH \/api\/agents\/[^/]+)\/?(\?|$)/i;
+const changesStaff = (req) => STAFF.test(`${req.method} ${req.url}`);
+
 // Everything goes on as it came, but a page somebody opens in an app entered from StackRun: it gets the way back.
 function pass(req, res) {
   const opened = entered.opensPage(req);
   const up = http.request({ ...target, method: req.method, path: req.url, headers: opened ? whole(req.headers) : req.headers }, (answer) => {
     const { headers } = answer;
+    if (process.env.DP_AI_VIRTUAL_KEY && answer.statusCode < 300 && changesStaff(req)) fs.writeFile(NEWS, '', () => {});
     if (opened && answer.statusCode === 200 && /^text\/html/i.test(headers['content-type']) && !headers['content-disposition']
       && /^(identity)?$/i.test(headers['content-encoding'] || '')) {
       const parts = [];

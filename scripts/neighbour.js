@@ -15,7 +15,9 @@ const UNCLEAR = /%(2e|2f|5c|25|00)|\\|\/\/|\/\.\.?(\/|$)|#|[^\x21-\x7e]/i;
 // the start of its path or at any point while the "." and ".." parts are worked out?
 function claims(target) {
   let path = target.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/\\?#]*/i, '').split(/[?#]/)[0];
-  for (let before; before !== path;) {
+  for (let before, passes = 0; before !== path; passes += 1) {
+    // Nobody encodes a path this often and means it well, and each pass costs time: it ends here, with 404.
+    if (passes === 5) return true;
     before = path;
     path = path.replace(/%([0-9a-f]{2})/gi, (_, hex) => String.fromCharCode(parseInt(hex, 16)));
   }

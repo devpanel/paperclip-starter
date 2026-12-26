@@ -11,6 +11,11 @@ export PAPERCLIP_PUBLIC_URL="${PAPERCLIP_PUBLIC_URL:-https://$DP_HOSTNAME}"
 if [ -n "$DP_HINDSIGHT_PORT" ] && [ -n "$PAPERCLIP_MEMORY_TOKEN" ] && [ -z "$PAPERCLIP_MEMORY_URL" ]; then
   export PAPERCLIP_MEMORY_URL="https://$DP_HOSTNAME/_hindsight"
 fi
+# Such an address is often written with the /v1 that Claude adds itself.
+if [ -n "$DP_AI_BASE_URL" ]; then
+  DP_AI_BASE_URL="$(printf %s "$DP_AI_BASE_URL" | sed -E 's#(/v1)?/*$##')"
+  export DP_AI_BASE_URL
+fi
 export PAPERCLIP_AUTH_BASE_URL_MODE=explicit PAPERCLIP_NO_BROWSER=true
 # "public": nobody can claim the owner role from the browser, only with the one-time link.
 export PAPERCLIP_DEPLOYMENT_MODE=authenticated PAPERCLIP_DEPLOYMENT_EXPOSURE=public

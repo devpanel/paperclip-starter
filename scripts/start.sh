@@ -31,7 +31,7 @@ export PORT=$PAPERCLIP_PORT
 # Agents' commands get Paperclip's environment: the memory's token is only for scripts/memory.js.
 unset PAPERCLIP_MEMORY_URL PAPERCLIP_MEMORY_TOKEN
 # Paperclip hires no Claude agent while it finds no "claude" command. Its own packages bring the program, but no command.
-if ! command -v claude > /dev/null; then
+if ! command -v claude > /dev/null && [ ! -e node_modules/.bin/claude ]; then
   for program in node_modules/@anthropic-ai/claude-agent-sdk-linux-*/claude; do
     [ -x "$program" ] && ln -sf "../../$program" node_modules/.bin/claude && break
   done
