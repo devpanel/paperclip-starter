@@ -39,9 +39,10 @@ function answer(file) {
 // of it, "off" is a word, in any letters, not an address, and an address without its https:// gets it.
 function values(url, token) {
   const plain = (value) => String(value || '').trim();
-  let address = plain(url);
+  // "https:/host" and "https//host" are slips too.
+  let address = plain(url).replace(/^(https?)[:/]+/i, '$1://').replace(/^\/+/, '');
   if (/^off$/i.test(address)) address = 'off';
-  else if (address && !/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) address = `https://${address.replace(/^\/+/, '')}`;
+  else if (address && !/^[a-z][a-z0-9+.-]*:\/\//i.test(address)) address = `https://${address}`;
   return { url: address, token: plain(token) };
 }
 
