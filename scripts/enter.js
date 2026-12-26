@@ -1,6 +1,6 @@
 'use strict';
-// The way in from StackRun, without a password: GET /_stackrun/enter?t=<ticket>, and the bar that leads back there:
-// GET /_stackrun/state and /_stackrun/bar.js. Only for an app made with an owner token. StackRun has the token, the app
+// The way in from StackRun, without a password: GET /_stackrun/enter?t=<ticket>, and the script that leads back there:
+// GET /_stackrun/state and /_stackrun/back.js. Only for an app made with an owner token. StackRun has the token, the app
 // only its SHA-256, so the app's own settings are not enough to make a ticket: the token itself has to be inside.
 // No line the starter logs holds anything of a ticket, an email or a password. Paperclip's own log is not ours: it names
 // the email of a request it refuses.
@@ -13,12 +13,12 @@ const path = require('path');
 const LIFE = 60000;
 const CLOCKS = 60000;
 
-// What the last good ticket said, for the bar. An app nobody entered with a ticket has no such file, and no bar.
+// What the last good ticket said, for the way back. An app nobody entered with a ticket has no such file, and none.
 const KEPT = '.paperclip/entered.json';
 // The random values of the tickets used, so that a restart of the front does not forget them.
 const USED = '.paperclip/used.json';
-const BAR = fs.readFileSync(path.join(__dirname, 'bar.js'));
-const LINE = Buffer.from('<script src="/_stackrun/bar.js" defer></script>\n');
+const SCRIPT = fs.readFileSync(path.join(__dirname, 'back.js'));
+const LINE = Buffer.from('<script src="/_stackrun/back.js" defer></script>\n');
 
 const sha = (value) => crypto.createHash('sha256').update(value).digest('hex');
 
@@ -85,7 +85,7 @@ function readUsed() {
   }
 }
 
-// ---- the bar
+// ---- the way back
 
 function kept() {
   try {
@@ -98,15 +98,15 @@ function kept() {
 
 // For anyone to ask, StackRun too: that it answers in JSON says this app can be entered. Seconds, so that the
 // visitor's clock plays no part.
-function answerBar(req, res, name) {
+function answerBack(req, res, name) {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { Allow: 'GET, HEAD' });
     return res.end();
   }
   const state = kept();
-  const body = name === 'bar.js' ? BAR : JSON.stringify({ left: state && Math.ceil((state.end - Date.now()) / 1000), page: state && state.page });
+  const body = name === 'back.js' ? SCRIPT : JSON.stringify({ left: state && Math.ceil((state.end - Date.now()) / 1000), page: state && state.page });
   res.writeHead(200, {
-    'Content-Type': name === 'bar.js' ? 'text/javascript; charset=utf-8' : 'application/json',
+    'Content-Type': name === 'back.js' ? 'text/javascript; charset=utf-8' : 'application/json',
     'Content-Length': Buffer.byteLength(body), 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
   });
   return res.end(body);
@@ -116,8 +116,8 @@ function answerBar(req, res, name) {
 const opensPage = (req) => req.method === 'GET' && /text\/html/.test(req.headers.accept) && !/^\/+api([/?]|$)/i.test(req.url)
   && !/^(i?frame|embed|object)$/.test(req.headers['sec-fetch-dest']) && kept() !== null;
 
-// The page with the bar's script before its last </body>, every other byte as it was.
-function putBar(body) {
+// The page with that script before its last </body>, every other byte as it was.
+function putScript(body) {
   const at = body.toString('latin1').toLowerCase().lastIndexOf('</body>');
   return at < 0 ? body : Buffer.concat([body.subarray(0, at), LINE, body.subarray(at)]);
 }
@@ -125,7 +125,7 @@ function putBar(body) {
 // target: where Paperclip listens. limit: how long one call to it may take, in ms. notice: front.js's own page.
 function front({ target, limit, notice }) {
   const hash = process.env.PAPERCLIP_OWNER_TOKEN_SHA256 || '';
-  if (!/^[0-9a-f]{64}$/.test(hash)) return Object.assign(() => false, { opensPage: () => false, putBar });
+  if (!/^[0-9a-f]{64}$/.test(hash)) return Object.assign(() => false, { opensPage: () => false, putScript });
   const address = process.env.PAPERCLIP_PUBLIC_URL || `https://${process.env.DP_HOSTNAME}`;
   const started = Date.now();
   // The random value of each ticket used, until that ticket is too old to be taken anyway.
@@ -226,7 +226,7 @@ function front({ target, limit, notice }) {
     return session.cookies;
   }
 
-  // For the bar: kept over a restart.
+  // For the way back: kept over a restart.
   function keep({ z, p }) {
     try {
       save(KEPT, { end: z, page: p });
@@ -264,9 +264,9 @@ function front({ target, limit, notice }) {
 
   // True when the request was for one of these addresses, and is answered here.
   const answer = (req, res) => {
-    const bar = /^\/_stackrun\/(state|bar\.js)\/?(\?|$)/i.exec(req.url);
-    if (bar) {
-      answerBar(req, res, bar[1].toLowerCase());
+    const back = /^\/_stackrun\/(state|back\.js)\/?(\?|$)/i.exec(req.url);
+    if (back) {
+      answerBack(req, res, back[1].toLowerCase());
       return true;
     }
     if (!/^\/_stackrun\/enter\/?(\?|$)/i.test(req.url)) return false;
@@ -299,7 +299,7 @@ function front({ target, limit, notice }) {
     }
     return true;
   };
-  return Object.assign(answer, { opensPage, putBar });
+  return Object.assign(answer, { opensPage, putScript });
 }
 
 module.exports = { seal, open, password, front };

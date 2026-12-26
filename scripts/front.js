@@ -114,7 +114,7 @@ ${again ? '<meta http-equiv="refresh" content="10">' : ''}<title>${title}</title
 <h1>${title}</h1><p>${text}</p></html>`);
 }
 
-// Everything goes on as it came, but a page somebody opens in an app entered from StackRun: it gets the bar.
+// Everything goes on as it came, but a page somebody opens in an app entered from StackRun: it gets the way back.
 function pass(req, res) {
   const opened = entered.opensPage(req);
   const up = http.request({ ...target, method: req.method, path: req.url, headers: opened ? whole(req.headers) : req.headers }, (answer) => {
@@ -125,7 +125,7 @@ function pass(req, res) {
       answer.on('data', (part) => parts.push(part));
       answer.on('error', () => res.destroy());
       answer.on('end', () => {
-        const body = entered.putBar(Buffer.concat(parts));
+        const body = entered.putScript(Buffer.concat(parts));
         res.writeHead(answer.statusCode, answer.statusMessage, rewritten(answer.rawHeaders, body));
         res.end(body);
       });
