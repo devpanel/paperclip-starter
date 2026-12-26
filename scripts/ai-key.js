@@ -92,10 +92,16 @@ function setup({ db, key, url, port, file, log = console.log, now = Date.now, ev
     await db.addKey(owner, sha256(ownerKey));
     try {
       if (connects) await connect(id, ownerKey);
+      let refused;
       for (const agent of plain) {
-        await ask(ownerKey, 'PATCH', `agents/${agent.id}`, { adapterConfig: { model: MODEL } });
-        say(`agent ${agent.id} had no model: it has ${MODEL} now`);
+        try {
+          await ask(ownerKey, 'PATCH', `agents/${agent.id}`, { adapterConfig: { model: MODEL } });
+          say(`agent ${agent.id} had no model: it has ${MODEL} now`);
+        } catch (error) {
+          refused = error;
+        }
       }
+      if (refused) throw refused;
     } finally {
       await db.removeKeys();
       keyMayBeLeft = false;
@@ -123,6 +129,7 @@ function setup({ db, key, url, port, file, log = console.log, now = Date.now, ev
       }
     } catch (error) {
       failed(DATABASE, error);
+      return failures.get(DATABASE).at - now();
     }
     return Math.max(0, Math.min(every, ...[...failures.values()].map((f) => f.at - now())));
   }

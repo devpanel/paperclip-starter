@@ -13,7 +13,7 @@ if [ -n "$DP_HINDSIGHT_PORT" ] && [ -n "$PAPERCLIP_MEMORY_TOKEN" ] && [ -z "$PAP
 fi
 # Such an address is often written with the /v1 that Claude adds itself.
 if [ -n "$DP_AI_BASE_URL" ]; then
-  DP_AI_BASE_URL="$(printf %s "$DP_AI_BASE_URL" | sed -E 's#(/v1)?/*$##')"
+  DP_AI_BASE_URL="$(printf %s "$DP_AI_BASE_URL" | sed -E 's#(/v1)?/*[[:space:]]*$##')"
   export DP_AI_BASE_URL
 fi
 export PAPERCLIP_AUTH_BASE_URL_MODE=explicit PAPERCLIP_NO_BROWSER=true
