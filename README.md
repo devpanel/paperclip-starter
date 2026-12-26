@@ -44,10 +44,10 @@ You need a running Hindsight app in DevPanel. There is nothing to set up inside 
 
 | Name | Value |
 |---|---|
-| `PAPERCLIP_MEMORY_URL` | the address of the Hindsight app, starting with `https://` |
+| `PAPERCLIP_MEMORY_URL` | the address of the Hindsight app; without `https://` it is added |
 | `PAPERCLIP_MEMORY_TOKEN` | its token: in the Hindsight project under **Secret Managers**, `HINDSIGHT_API_TENANT_API_KEY` |
 
-1. In this Paperclip's project in DevPanel open **Secret Managers** and add a set with the two names and values. If the app already has a set, add the two to it and keep the others.
+1. In this Paperclip's project in DevPanel open **Secret Managers** and add a set with the two names and values. An app reads one set only: if it already has one, add the two to that set and keep what is in it. A Paperclip that StackRun hands out has one, named after the app's id; without it nobody gets in from StackRun any more.
 2. Choose the set as **Secret Manager** when you create the application. For an application that exists, choose it on its configuration page and press **Apply Configuration** (see "An app that exists already" first).
 3. Become the owner and make your organization. Its memory is on within a minute. A new organization later gets its own the same way.
 
