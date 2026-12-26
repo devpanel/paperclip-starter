@@ -6,6 +6,11 @@ export TRUST_PROXY=1
 # Only $APP_ROOT is kept when the app is paused, so Paperclip's home is in it.
 export PAPERCLIP_HOME="$APP_ROOT/.paperclip"
 export PAPERCLIP_PUBLIC_URL="${PAPERCLIP_PUBLIC_URL:-https://$DP_HOSTNAME}"
+# An app with a memory beside it (DP_HINDSIGHT_PORT) reaches it through its own address: Paperclip, set up as public,
+# refuses a private one. An address somebody has set, "off" too, stays.
+if [ -n "$DP_HINDSIGHT_PORT" ] && [ -n "$PAPERCLIP_MEMORY_TOKEN" ] && [ -z "$PAPERCLIP_MEMORY_URL" ]; then
+  export PAPERCLIP_MEMORY_URL="https://$DP_HOSTNAME/_hindsight"
+fi
 export PAPERCLIP_AUTH_BASE_URL_MODE=explicit PAPERCLIP_NO_BROWSER=true
 # "public": nobody can claim the owner role from the browser, only with the one-time link.
 export PAPERCLIP_DEPLOYMENT_MODE=authenticated PAPERCLIP_DEPLOYMENT_EXPOSURE=public

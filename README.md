@@ -125,6 +125,16 @@ git pull
 
 Then restart the app. If git says there is no remote to pull from, add this repository first: `git remote add origin <address>`, then `git pull origin main`.
 
+## An app that comes with its own memory and AI key
+
+DevPanel can make this app with a Hindsight beside it, in the same pod (the neighbour), and with an AI key of its own. A Paperclip that StackRun starts can be made this way. Nothing has to be entered:
+
+- **Memory.** The app has its `PAPERCLIP_MEMORY_TOKEN`, and uses `https://<the app's address>/_hindsight` as the address. Only what Paperclip needs is open there: `/v1/default/banks/` and `/mcp/`, only with the token, and `/health`, which says without one whether the memory runs. The owner link is not ready before the memory has answered once. Its database is in `.hindsight/` in the app's folder.
+- **Another memory, or none.** Set `PAPERCLIP_MEMORY_URL` to the other Hindsight's address and `PAPERCLIP_MEMORY_TOKEN` to its token, or set `PAPERCLIP_MEMORY_URL` to `off`, then press **Apply Configuration**. See "Give the agents a memory" above.
+- **AI key.** Paperclip's Claude agents work on the app's key, with `claude-haiku-5-5`.
+- **Your own AI key.** Connect it in Paperclip: that agent then uses your key and your provider. A key you type into an agent's environment by hand also needs `ANTHROPIC_BASE_URL` there (`https://api.anthropic.com` for Anthropic itself), because otherwise the app's address for AI stays.
+- **Your own key for the whole app.** When the app's settings have any of `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL`, `CLAUDE_CODE_OAUTH_TOKEN`, `CLAUDE_CODE_USE_BEDROCK` or `CLAUDE_CODE_USE_VERTEX`, the app's key is not used at all.
+
 ## Creating it from another program
 
 A program that creates the app can hand over the owner link itself, so that nobody needs the editor. It makes a random token, gives the app the variable `PAPERCLIP_OWNER_TOKEN_SHA256` with the token's SHA-256 in lower-case hex, and keeps the token. The owner link is `https://<the app's address>/invite/<token>`. It works once, for 30 days, and no `owner-link.txt` is made.

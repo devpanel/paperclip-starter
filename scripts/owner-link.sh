@@ -12,6 +12,13 @@ grep -qsxF "$stored" .owner-invite || rm -f .owner-invite
 until curl -sf "http://127.0.0.1:$PAPERCLIP_PORT/api/health" > /tmp/paperclip-health; do sleep "${OWNER_WAIT:-3}"; done
 rm -f owner-link.txt
 grep -q bootstrap_pending /tmp/paperclip-health || exit 0
+# When the memory in use is the one beside the app (env.sh), the app is not handed over before that has answered: /health
+# says 200 once it can take calls. No limit, so that a slow one is never "failed". Not after a restart with the
+# invitation already stored. The port is checked so that an address typed by hand in an app without one cannot hang it.
+if [ "$PAPERCLIP_MEMORY_URL" = "https://$DP_HOSTNAME/_hindsight" ] && [[ "$DP_HINDSIGHT_PORT" =~ ^[1-9][0-9]{0,4}$ ]] &&
+  [ "$DP_HINDSIGHT_PORT" -le 65535 ] && ! grep -qsxF "$stored" .owner-invite; then
+  until [ "$(curl -s -o /dev/null -m 5 -w '%{http_code}' "http://127.0.0.1:$DP_HINDSIGHT_PORT/health")" = 200 ]; do sleep "${OWNER_WAIT:-3}"; done
+fi
 if [ -n "$PAPERCLIP_OWNER_TOKEN_SHA256" ]; then
   for _ in 1 2 3 4 5; do
     node scripts/owner-invite.js && { echo "$stored" > .owner-invite; exit 0; }

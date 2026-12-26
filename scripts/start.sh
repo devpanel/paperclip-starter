@@ -29,5 +29,10 @@ fi
 export PORT=$PAPERCLIP_PORT
 # Agents' commands get Paperclip's environment: the memory's token is only for scripts/memory.js.
 unset PAPERCLIP_MEMORY_URL PAPERCLIP_MEMORY_TOKEN
+# Claude agents work on the key DevPanel made for the app, unless the app's settings say anything about Claude. Paperclip
+# blanks these three for an agent whose person has connected a key of their own.
+if [ -n "$DP_AI_VIRTUAL_KEY" ] && [ -n "$DP_AI_BASE_URL" ] && [ -z "$ANTHROPIC_API_KEY$ANTHROPIC_AUTH_TOKEN$ANTHROPIC_BASE_URL$ANTHROPIC_MODEL$CLAUDE_CODE_OAUTH_TOKEN$CLAUDE_CODE_USE_BEDROCK$CLAUDE_CODE_USE_VERTEX" ]; then
+  export ANTHROPIC_BASE_URL="$DP_AI_BASE_URL" ANTHROPIC_AUTH_TOKEN="$DP_AI_VIRTUAL_KEY" ANTHROPIC_MODEL=claude-haiku-5-5
+fi
 [ -f "$PAPERCLIP_HOME/instances/default/config.json" ] || exec npx paperclipai onboard --yes --bind lan --no-install-service
 exec npx paperclipai run

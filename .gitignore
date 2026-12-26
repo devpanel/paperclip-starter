@@ -6,3 +6,4 @@ node_modules/
 owner-link.txt
 .owner-invite
 .memory.json
+.hindsight/
