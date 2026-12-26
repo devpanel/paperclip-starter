@@ -129,6 +129,10 @@ Then restart the app. If git says there is no remote to pull from, add this repo
 
 A program that creates the app can hand over the owner link itself, so that nobody needs the editor. It makes a random token, gives the app the variable `PAPERCLIP_OWNER_TOKEN_SHA256` with the token's SHA-256 in lower-case hex, and keeps the token. The owner link is `https://<the app's address>/invite/<token>`. It works once, for 30 days, and no `owner-link.txt` is made.
 
+It can also let the person in without a password, which is what StackRun does: it sends the browser to `https://<the app's address>/_stackrun/enter?t=<ticket>`. The ticket holds the token and the person's email, sealed with the token's SHA-256, and works once, within a minute (`seal` in `scripts/enter.js` makes one). The first time the app registers the person and makes them the owner, later it signs them in again, also on another browser. The password it gives them is made from the token; if they change it, they get Paperclip's own sign-in. A ticket that is not good gets a page that says to open the app from StackRun, and `.logs/paperclip.log` says why, on a line with `[starter] enter:`.
+
+Once somebody has come in that way, Paperclip's pages lead back to the address given in the ticket by themselves when the hour is over or the app has stopped answering, so nobody is left at an error page (`scripts/back.js`). Nothing is added to what Paperclip shows. In Paperclip's folder, `.paperclip/`, the front keeps `used.json`, the random values of the tickets used lately so that a restart does not let one in twice, and `entered.json`, the end of the hour and StackRun's page from the last good ticket, for the way back. `https://<the app's address>/_stackrun/state` answers `{"left": <seconds>, "page": "<address>"}`, both `null` before the first ticket; an app without this way in answers with Paperclip's own page there.
+
 To know when to open it, ask `https://<the app's address>/api/health` and read `ownerInvite` in the JSON answer:
 
 | `ownerInvite` | Meaning |
